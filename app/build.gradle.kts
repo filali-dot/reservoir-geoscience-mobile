@@ -32,6 +32,7 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":feature:welllog"))
+    implementation(project(":feature:petro"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
