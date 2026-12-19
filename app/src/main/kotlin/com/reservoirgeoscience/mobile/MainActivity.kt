@@ -1,0 +1,60 @@
+package com.reservoirgeoscience.mobile
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.reservoirgeoscience.mobile.welllog.WellLogScreen
+import com.reservoirgeoscience.mobile.welllog.WellLogViewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val repo = (application as GeoscienceApp).repository
+        setContent {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                AppNavigation(repo)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellRepository) {
+    val nav = rememberNavController()
+    NavHost(nav, startDestination = "wells") {
+        composable("wells") {
+            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") })
+        }
+        composable("log/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("wellId") ?: 0L
+            val vm: WellLogViewModel = viewModel(key = "log$id", factory = WellLogViewModel.factory(repo, id))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Well Log Viewer") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> WellLogScreen(vm, Modifier.padding(padding)) }
+        }
+    }
+}
