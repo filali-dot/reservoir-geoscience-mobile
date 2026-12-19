@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.reservoirgeoscience.mobile.compute.Crossplot
+import com.reservoirgeoscience.mobile.compute.CrossplotLibrary
 import com.reservoirgeoscience.mobile.compute.CrossplotPreset
 import com.reservoirgeoscience.mobile.compute.CurveAliases
 import com.reservoirgeoscience.mobile.compute.Regression
@@ -27,6 +28,8 @@ data class CrossplotSettings(
     val y: String = "",
     val logX: Boolean = false,
     val logY: Boolean = false,
+    val reverseX: Boolean = false,
+    val reverseY: Boolean = false,
     val colorMode: ColorMode = ColorMode.ZONE,
     val colorCurve: String = "",
     /** Index in [CrossplotState.zones]; 0 = whole well. */
@@ -37,6 +40,7 @@ data class CrossplotState(
     val loading: Boolean = true,
     val wellName: String = "",
     val curveNames: List<String> = emptyList(),
+    val units: Map<String, String> = emptyMap(),
     val tops: List<Top> = emptyList(),
     val zones: List<Zone> = emptyList(),
     val settings: CrossplotSettings = CrossplotSettings(),
@@ -45,6 +49,10 @@ data class CrossplotState(
     val pointZones: IntArray = IntArray(0),
     val regression: Regression = Regression(0, notAvailable = "n < 5"),
     val busy: Boolean = false,
+    /** Crossplot library entries (kept for the whole project). */
+    val library: CrossplotLibrary.Settings = CrossplotLibrary.Settings(),
+    /** Library lines for the current axes, and notes for those not drawn. */
+    val overlay: CrossplotLibrary.Overlay = CrossplotLibrary.Overlay(emptyList(), emptyList()),
 )
 
 class CrossplotViewModel(private val repo: WellRepository, private val wellId: Long) : ViewModel() {
@@ -61,7 +69,13 @@ class CrossplotViewModel(private val repo: WellRepository, private val wellId: L
             val lo = headers.mapNotNull { it.topDepth }.minOrNull() ?: 0.0
             val hi = headers.mapNotNull { it.baseDepth }.maxOrNull() ?: lo
             val zones = listOf(Zone("Whole well", lo, hi + 1e-6)) + zonesFromTops(tops, hi)
-            _state.update { it.copy(loading = false, wellName = well?.name ?: "", curveNames = names, tops = tops, zones = zones) }
+            val lib = repo.setting(LIBRARY_KEY)?.let { LibraryJson.decode(it) } ?: CrossplotLibrary.Settings()
+            _state.update {
+                it.copy(
+                    loading = false, wellName = well?.name ?: "", curveNames = names,
+                    units = headers.associate { h -> h.name to h.unit }, tops = tops, zones = zones, library = lib,
+                )
+            }
             applyPreset(CrossplotPreset.GR_DT)
         }
     }
@@ -74,8 +88,18 @@ class CrossplotViewModel(private val repo: WellRepository, private val wellId: L
         update(_state.value.settings.copy(x = x, y = y, colorCurve = _state.value.settings.colorCurve.ifEmpty { z }))
     }
 
+    /** Library entries changed: redraw the lines now, save the entries. */
+    fun updateLibrary(lib: CrossplotLibrary.Settings) {
+        _state.update { it.copy(library = lib, overlay = overlayFor(it.settings, lib, it.units)) }
+        viewModelScope.launch { repo.putSetting(LIBRARY_KEY, LibraryJson.encode(lib)) }
+    }
+
+    private fun overlayFor(s: CrossplotSettings, lib: CrossplotLibrary.Settings, units: Map<String, String>) =
+        runCatching { CrossplotLibrary.overlay(lib, s.x, units[s.x] ?: "", s.y, units[s.y] ?: "") }
+            .getOrElse { CrossplotLibrary.Overlay(emptyList(), listOf("Library lines not drawn: ${it.message}")) }
+
     fun update(s: CrossplotSettings) {
-        _state.update { it.copy(settings = s, busy = true) }
+        _state.update { it.copy(settings = s, busy = true, overlay = overlayFor(s, it.library, it.units)) }
         viewModelScope.launch {
             val st = _state.value
             val xc = curve(s.x)
@@ -110,6 +134,8 @@ class CrossplotViewModel(private val repo: WellRepository, private val wellId: L
     }
 
     companion object {
+        const val LIBRARY_KEY = "crossplot_library"
+
         fun factory(repo: WellRepository, wellId: Long) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = CrossplotViewModel(repo, wellId) as T

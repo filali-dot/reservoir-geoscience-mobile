@@ -20,17 +20,23 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -48,7 +54,7 @@ private val ZONE_COLORS = listOf(
     "#808000", "#800000", "#000075", "#e6a800",
 ).map { parseColor(it, Color.Gray) }
 
-/** Crossplot Analysis: presets, free axes, colour by curve or zone, least-squares line. */
+/** Crossplot Analysis: crossplots (presets, free axes, colour, regression) and the crossplot library. */
 @Composable
 fun CrossplotScreen(viewModel: CrossplotViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -56,6 +62,19 @@ fun CrossplotScreen(viewModel: CrossplotViewModel, modifier: Modifier = Modifier
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column(modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Crossplots") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Crossplot library") })
+        }
+        if (tab == 0) PlotTab(viewModel, state, Modifier.weight(1f))
+        else LibraryTab(state.library, viewModel::updateLibrary, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun PlotTab(viewModel: CrossplotViewModel, state: CrossplotState, modifier: Modifier) {
     val s = state.settings
     val names = listOf("") + state.curveNames
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
@@ -69,6 +88,10 @@ fun CrossplotScreen(viewModel: CrossplotViewModel, modifier: Modifier = Modifier
             FilterChip(selected = s.logX, onClick = { viewModel.update(s.copy(logX = !s.logX)) }, label = { Text("log X") })
             Picker("Y", s.y, names, { it.ifEmpty { "(none)" } }) { viewModel.update(s.copy(y = it)) }
             FilterChip(selected = s.logY, onClick = { viewModel.update(s.copy(logY = !s.logY)) }, label = { Text("log Y") })
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = s.reverseX, onClick = { viewModel.update(s.copy(reverseX = !s.reverseX)) }, label = { Text("reverse X") })
+            FilterChip(selected = s.reverseY, onClick = { viewModel.update(s.copy(reverseY = !s.reverseY)) }, label = { Text("reverse Y") })
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Picker("Colour", s.colorMode, ColorMode.entries, { mapOf(ColorMode.NONE to "single", ColorMode.CURVE to "by curve", ColorMode.ZONE to "by zone")[it]!! }) {
@@ -91,7 +114,27 @@ fun CrossplotScreen(viewModel: CrossplotViewModel, modifier: Modifier = Modifier
             "Pairs are made by depth: each ${s.x.ifEmpty { "X" }} sample takes the nearest ${s.y.ifEmpty { "Y" }} sample within 0.5 m, as in the Windows software.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OverlayLegend(state)
         if (s.colorMode == ColorMode.ZONE) ZoneLegend(state)
+    }
+}
+
+@Composable
+private fun OverlayLegend(state: CrossplotState) {
+    val o = state.overlay
+    if (o.lines.isEmpty() && o.notes.isEmpty()) return
+    Column(Modifier.padding(top = 8.dp)) {
+        o.lines.forEach { l ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(width = 18.dp, height = 4.dp).background(parseColor(l.color, Color.DarkGray)))
+                Text("  ${l.label}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        o.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF7A4A00)) }
+        if (o.lines.isNotEmpty()) Text(
+            "Lines from your own parameters (Crossplot library). Not a reproduction of any manufacturer chart.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -126,23 +169,26 @@ private fun ScatterPlot(state: CrossplotState, modifier: Modifier) {
         val xr = range(pts.map { it.x }, s.logX) ?: return@Canvas
         val yr = range(pts.map { it.y }, s.logY) ?: return@Canvas
         fun tx(v: Double, lg: Boolean) = if (lg) log10(v) else v
-        fun px(v: Double) = left + ((tx(v, s.logX) - xr.first) / (xr.second - xr.first) * w).toFloat()
-        fun py(v: Double) = top + h - ((tx(v, s.logY) - yr.first) / (yr.second - yr.first) * h).toFloat()
+        // Screen position of a value already in plotted units (log10 on log axes), reverse applied.
+        fun sx(t: Double): Float { val f = ((t - xr.first) / (xr.second - xr.first)).toFloat(); return left + (if (s.reverseX) 1 - f else f) * w }
+        fun sy(t: Double): Float { val f = ((t - yr.first) / (yr.second - yr.first)).toFloat(); return top + (if (s.reverseY) f else 1 - f) * h }
+        fun px(v: Double) = sx(tx(v, s.logX))
+        fun py(v: Double) = sy(tx(v, s.logY))
 
         ticks(xr, s.logX).forEach { (t, label) ->
-            val x = left + ((t - xr.first) / (xr.second - xr.first) * w).toFloat()
+            val x = sx(t)
             drawLine(grid, Offset(x, top), Offset(x, top + h))
             drawText(label, x - 20f, top + h + 34f, axis)
         }
         ticks(yr, s.logY).forEach { (t, label) ->
-            val y = top + h - ((t - yr.first) / (yr.second - yr.first) * h).toFloat()
+            val y = sy(t)
             drawLine(grid, Offset(left, y), Offset(left + w, y))
             drawText(label, 8f, y + 10f, axis)
         }
         drawLine(axis, Offset(left, top + h), Offset(left + w, top + h), strokeWidth = 2f)
         drawLine(axis, Offset(left, top), Offset(left, top + h), strokeWidth = 2f)
-        drawText(s.x, left + w / 2 - 20f, size.height - 12f, axis)
-        drawText(s.y, left + 6f, top - 2f, axis)
+        drawText(s.x + if (s.reverseX) " (reversed)" else "", left + w / 2 - 20f, size.height - 12f, axis)
+        drawText(s.y + if (s.reverseY) " (reversed)" else "", left + 6f, top - 2f, axis)
 
         val zr = if (s.colorMode == ColorMode.CURVE) Crossplot.robustRange(pts.map { it.z }) else null
         val zLog = zr != null && zr.start > 0 && zr.endInclusive / zr.start > 100
@@ -161,9 +207,23 @@ private fun ScatterPlot(state: CrossplotState, modifier: Modifier) {
         }
 
         val r = state.regression
-        if (r.notAvailable == null) {
-            fun ly(xt: Double) = top + h - (((r.intercept + r.slope * xt) - yr.first) / (yr.second - yr.first) * h).toFloat()
-            drawLine(Color.Black, Offset(left, ly(xr.first)), Offset(left + w, ly(xr.second)), strokeWidth = 3f)
+        clipRect(left, top, left + w, top + h) {
+            if (r.notAvailable == null) {
+                fun ly(xt: Double) = sy(r.intercept + r.slope * xt)
+                drawLine(Color.Black, Offset(sx(xr.first), ly(xr.first)), Offset(sx(xr.second), ly(xr.second)), strokeWidth = 3f)
+            }
+            // Crossplot library lines (calculated, unvalidated), labelled every 0.10 of porosity.
+            for (line in state.overlay.lines) {
+                val c = parseColor(line.color, Color.DarkGray)
+                val pp = line.points.filter { (!s.logX || it.x > 0) && (!s.logY || it.y > 0) }
+                    .map { Triple(px(it.x), py(it.y), it.phi) }
+                val effect = if (line.dash) PathEffect.dashPathEffect(floatArrayOf(14f, 10f)) else null
+                pp.zipWithNext { a, b -> drawLine(c, Offset(a.first, a.second), Offset(b.first, b.second), strokeWidth = 4f, pathEffect = effect) }
+                pp.filter { Math.round(it.third * 100) % 10 == 0L }.forEach {
+                    drawCircle(c, 7f, Offset(it.first, it.second))
+                    drawText("φ ${"%.2f".format(it.third)}", it.first + 10f, it.second - 10f, c)
+                }
+            }
         }
     }
 }
