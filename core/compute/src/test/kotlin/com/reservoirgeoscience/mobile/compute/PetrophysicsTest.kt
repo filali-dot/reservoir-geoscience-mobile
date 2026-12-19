@@ -73,3 +73,31 @@ class PetrophysicsTest {
         assertEquals(50.0, bins.minOf { it.min }, eps)
     }
 }
+
+class PetroSummaryTest {
+    @Test fun zonesAndSummary() {
+        val d = DoubleArray(11) { 1000.0 + it }          // 1000..1010, 1 m step
+        val gr = Curve("GR", "gAPI", d, DoubleArray(11) { if (it < 5) 30.0 else 130.0 })
+        val rhob = Curve("RHOB", "g/cm3", d, DoubleArray(11) { 2.32 })
+        val nphi = Curve("NPHI", "v/v", d, DoubleArray(11) { 0.20 })
+        val rt = Curve("RT", "ohmm", d, DoubleArray(11) { 20.0 })
+        val r = Petrophysics.compute(PetroParameters(), gr, rhob, nphi, rt)
+        val zones = PetroSummary.zones(r, listOf(com.reservoirgeoscience.mobile.model.Top("B", 1005.0), com.reservoirgeoscience.mobile.model.Top("A", 1000.0)))
+        assertEquals(listOf("Whole interval", "A", "B"), zones.map { it.name })
+        val a = PetroSummary.summarize(r, zones[1])          // 1000 <= d < 1005: 5 clean samples
+        assertEquals(5, a.samples)
+        assertEquals(5.0, a.gross, 1e-9)                     // 5 samples of 1 m
+        assertEquals(a.gross, a.net, 1e-9)
+        assertEquals(0.0, a.avgVsh, 1e-9)
+        val b = PetroSummary.summarize(r, zones[2])
+        assertEquals(0.0, b.net, 1e-9)
+        assertTrue(b.avgPhie.isNaN())
+    }
+
+    @Test fun grP5P95() {
+        val v = DoubleArray(100) { it.toDouble() }
+        val (lo, hi) = PetroSummary.grCleanShale(Curve("GR", "", DoubleArray(100) { it.toDouble() }, v))!!
+        assertEquals(5.0, lo, 0.0)
+        assertEquals(95.0, hi, 0.0)
+    }
+}

@@ -81,8 +81,9 @@ fun WellLogScreen(viewModel: WellLogViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+/** Depth scale in metres, aligned with the log tracks (56 dp header). */
 @Composable
-private fun DepthTrack(window: DepthWindow, modifier: Modifier) {
+fun DepthTrack(window: DepthWindow, modifier: Modifier) {
     val textColor = MaterialTheme.colorScheme.onSurface
     Column(modifier) {
         Box(Modifier.height(56.dp))

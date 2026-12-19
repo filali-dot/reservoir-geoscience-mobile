@@ -29,4 +29,5 @@ include(":core:compute")
 // Android modules.
 include(":core:data")
 include(":feature:welllog")
+include(":feature:petro")
 include(":app")

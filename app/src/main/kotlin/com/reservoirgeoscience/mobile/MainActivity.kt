@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.reservoirgeoscience.mobile.petro.PetroScreen
+import com.reservoirgeoscience.mobile.petro.PetroViewModel
 import com.reservoirgeoscience.mobile.welllog.WellLogScreen
 import com.reservoirgeoscience.mobile.welllog.WellLogViewModel
 
@@ -53,8 +55,19 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                 TopAppBar(
                     title = { Text("Well Log Viewer") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petrophysics") } },
                 )
             }) { padding -> WellLogScreen(vm, Modifier.padding(padding)) }
+        }
+        composable("petro/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("wellId") ?: 0L
+            val vm: PetroViewModel = viewModel(key = "petro$id", factory = PetroViewModel.factory(repo, id))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Petrophysical Analysis") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> PetroScreen(vm, Modifier.padding(padding)) }
         }
     }
 }

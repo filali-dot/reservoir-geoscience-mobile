@@ -58,6 +58,19 @@ object CurveAliases {
 
     fun pick(curves: List<Curve>, aliases: List<String>): Curve? =
         aliases.firstNotNullOfOrNull { a -> curves.firstOrNull { it.name.uppercase() == a } }
+
+    /**
+     * Mobile only: names tried after the Windows aliases when choosing the input
+     * curves automatically (e.g. NEUTRON, RESD in the field exports). This only
+     * picks inputs; it does not change any result.
+     */
+    val GR_EXTRA = listOf("GR_EDTC", "HCGR")
+    val RHOB_EXTRA = listOf("DENSITY", "RHO")
+    val NPHI_EXTRA = listOf("NEUTRON", "NPHI_LS", "PHIN")
+    val RT_EXTRA = listOf("RESD", "RDEEP", "LLD3", "RES_DEEP", "RESM")
+
+    fun names(names: List<String>, aliases: List<String>): String? =
+        aliases.firstNotNullOfOrNull { a -> names.firstOrNull { it.uppercase() == a } }
 }
 
 /** Electrofacies classes of the Windows software (GEOEF). Code 0 = not classified. */
