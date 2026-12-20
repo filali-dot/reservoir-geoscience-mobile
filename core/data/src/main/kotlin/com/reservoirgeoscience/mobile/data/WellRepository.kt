@@ -19,8 +19,11 @@ import java.io.Reader
 
 data class ImportReport(val wells: Int, val curves: Int, val tops: Int, val cores: Int)
 
-class WellRepository(private val db: GeoscienceDatabase) {
+class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File) {
     private val dao = db.dao()
+
+    /** Core descriptions of the wells (Core & Facies). */
+    val cores = CoreStore(db, photoDir)
 
     fun observeWells(): Flow<List<WellSummary>> = dao.observeWells()
 
@@ -60,6 +63,8 @@ class WellRepository(private val db: GeoscienceDatabase) {
     }
 
     private suspend fun saveWell(well: Well, sourceName: String?) {
+        // Cores described or changed on the phone survive a new import of the well.
+        val kept = dao.wellByName(well.name)?.let { old -> dao.cores(old.id).filter { CoreStore.isEdited(it.rawJson) } } ?: emptyList()
         dao.deleteWellByName(well.name)
         val id = dao.insertWell(
             WellEntity(
@@ -80,9 +85,13 @@ class WellRepository(private val db: GeoscienceDatabase) {
             )
         })
         dao.insertTops(well.tops.map { TopEntity(wellId = id, name = it.name, depth = it.depth, color = it.color) })
-        dao.insertCores(well.cores.map {
-            CoreEntity(wellId = id, sourceId = it.sourceId, number = it.number, topDepth = it.top, bedCount = it.bedCount, rawJson = it.rawJson)
-        })
+        val keptNumbers = kept.map { it.number }.toSet()
+        dao.insertCores(well.cores.filter { it.number !in keptNumbers }.map {
+            CoreEntity(
+                wellId = id, sourceId = it.sourceId, number = it.number, topDepth = it.top, bedCount = it.bedCount,
+                rawJson = it.rawJson?.let { raw -> runCatching { cores.externalize(raw) }.getOrDefault(raw) },
+            )
+        } + kept.map { it.copy(id = 0, wellId = id) })
     }
 
     suspend fun curveHeaders(wellId: Long): List<CurveHeader> = dao.curveHeaders(wellId)
