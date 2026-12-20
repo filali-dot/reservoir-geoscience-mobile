@@ -114,6 +114,20 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
 
     suspend fun clear() = dao.deleteAllWells()
 
+    /** Adds a curve computed on the phone (e.g. electrofacies), replacing a curve of the same name. */
+    suspend fun saveCurve(wellId: Long, c: Curve) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            dao.deleteCurve(wellId, c.name)
+            dao.insertCurves(listOf(
+                CurveEntity(
+                    wellId = wellId, name = c.name, unit = c.unit, sampleCount = c.size,
+                    topDepth = c.depths.firstOrNull(), baseDepth = c.depths.lastOrNull(),
+                    depths = DoubleArrayCodec.encode(c.depths), samples = DoubleArrayCodec.encode(c.values),
+                )
+            ))
+        }
+    }
+
     /** Project-level setting (text, usually JSON), or null when never saved. */
     suspend fun setting(key: String): String? = withContext(Dispatchers.IO) { dao.setting(key) }
 

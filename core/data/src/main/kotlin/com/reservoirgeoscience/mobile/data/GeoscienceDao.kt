@@ -59,6 +59,9 @@ interface GeoscienceDao {
     @Query("DELETE FROM core WHERE id = :id")
     suspend fun deleteCore(id: Long)
 
+    @Query("DELETE FROM curve WHERE wellId = :wellId AND name = :name")
+    suspend fun deleteCurve(wellId: Long, name: String)
+
     @Query("SELECT * FROM well WHERE name = :name LIMIT 1")
     suspend fun wellByName(name: String): WellEntity?
 
