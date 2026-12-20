@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -148,6 +149,7 @@ private fun CoreView(vm: CoreViewModel, state: CoreState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     var zoom by rememberSaveable { mutableFloatStateOf(3f) }
     var header by remember { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val r = runCatching {
@@ -167,7 +169,16 @@ private fun CoreView(vm: CoreViewModel, state: CoreState, modifier: Modifier) {
             OutlinedButton(onClick = { header = true }) { Text("Core info") }
             OutlinedButton(onClick = { zoom = (zoom / 1.5f).coerceAtLeast(0.3f) }) { Text("−") }
             OutlinedButton(onClick = { zoom = (zoom * 1.5f).coerceAtMost(30f) }) { Text("+") }
+            FilterChip(sheet, { sheet = !sheet }, { Text("Core sheet") })
             Button(onClick = { save.launch("${core.well.ifEmpty { "well" }}_core${core.core}.json".replace(Regex("[^A-Za-z0-9._-]"), "_")) }) { Text("Export JSON") }
+        }
+        if (sheet) {
+            Text(
+                "Same sheet as the Windows software (drawn by its own engine). Pinch to zoom. Tap \"Core sheet\" again to edit the beds.",
+                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            androidx.compose.runtime.key(core) { CoreSheetView(vm::sheetDocument, Modifier.fillMaxSize()) }
+            return@Column
         }
         val sel = state.selected
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

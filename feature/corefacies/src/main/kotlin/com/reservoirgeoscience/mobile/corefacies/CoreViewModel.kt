@@ -86,6 +86,16 @@ class CoreViewModel(private val repo: WellRepository, private val wellId: Long) 
         return store.export(_state.value.coreId ?: error("No core open"))
     }
 
+    /** JSON given to the Windows Core sheet engine (tops and gamma-ray of the well added). */
+    suspend fun sheetDocument(): String {
+        flushNow()
+        val id = _state.value.coreId ?: error("No core open")
+        val names = repo.curveHeaders(wellId).map { it.name }
+        val gr = listOf("GR", "CGR", "SGR").mapNotNull { n -> names.firstOrNull { it.equals(n, true) } }
+        val curves = if (gr.isEmpty()) emptyList() else repo.loadWell(wellId, gr)?.curves ?: emptyList()
+        return store.sheetDocument(id, _state.value.tops, curves)
+    }
+
     fun select(i: Int) = _state.update { it.copy(selected = i) }
     fun edit(i: Int) = _state.update { it.copy(selected = i, editing = true) }
     fun closeEditor() = _state.update { it.copy(editing = false) }
