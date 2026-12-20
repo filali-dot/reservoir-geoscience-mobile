@@ -20,5 +20,13 @@ abstract class GeoscienceDatabase : RoomDatabase() {
             instance ?: Room.databaseBuilder(context.applicationContext, GeoscienceDatabase::class.java, "geoscience.db")
                 .build().also { instance = it }
         }
+
+        /** Writes the pending log into the main file, so that the .db file alone holds the whole project. */
+        fun checkpoint(context: Context) {
+            get(context).openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
+        }
+
+        /** Closes the database before its file is replaced. */
+        fun closeNow() = synchronized(this) { instance?.close(); instance = null }
     }
 }
