@@ -86,7 +86,7 @@ fun MapsScreen(vm: MapsViewModel, modifier: Modifier = Modifier) {
         if (r.mixed) Text("Some wells have X/Y and others only latitude/longitude: the map is not reliable.", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF8A2A00))
         if (r.frame == null) { Text("No well has coordinates (X/Y or latitude/longitude).", Modifier.padding(16.dp)); return@Column }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            MapCanvas(state, r, Modifier.fillMaxWidth().height(480.dp))
+            MapCanvas(r, p != MapProperty.WELLS, Modifier.fillMaxWidth().height(480.dp))
             val l = r.loo
             if (l != null) Text(
                 "Leave-one-out check: IDW error ${fmt(l.rmseIdw)} vs ${fmt(l.rmseMean)} with the mean of the other wells → skill ${"%.2f".format(l.skill)}. " +
@@ -114,7 +114,7 @@ fun MapsScreen(vm: MapsViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
+internal fun MapCanvas(r: MapResult, valued: Boolean, modifier: Modifier, pies: Map<Long, Pie>? = null) {
     val density = LocalDensity.current.density
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -131,7 +131,7 @@ private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
     ) {
         val c = drawContext.canvas.nativeCanvas
         val m = 24f * density
-        val legendW = if (state.property == MapProperty.WELLS) 0f else 60f * density
+        val legendW = if (!valued) 0f else 60f * density
         val sc0 = min((size.width - 2 * m - legendW) / (f.x1 - f.x0), (size.height - 2 * m) / (f.y1 - f.y0)).toFloat()
         val sc = sc0 * zoom
         fun px(x: Double) = (m + (x - f.x0) * sc).toFloat() + pan.x
@@ -165,7 +165,7 @@ private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
             }
         }
         // watermark
-        if (state.property != MapProperty.WELLS) {
+        if (valued) {
             val wm = Paint().apply { isAntiAlias = true; textSize = 30f * density; color = 0x21C62828; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
             c.save(); c.rotate(-18f, size.width / 2, size.height / 2)
             c.drawText("INDICATIVE · n = ${r.wells.count { it.p != null && it.value != null }}", size.width / 2, size.height / 2, wm)
@@ -177,12 +177,36 @@ private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
         for (w in r.wells) {
             val p = w.p ?: continue
             val x = px(p.x); val y = py(p.y)
-            val has = w.value != null && state.property != MapProperty.WELLS
+            val pie = pies?.get(w.id)
+            if (pies != null) {
+                if (pie != null) {
+                    val rr = 16f * density
+                    val ov = android.graphics.RectF(x - rr, y - rr, x + rr, y + rr)
+                    var a0 = -90f
+                    val ps = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
+                    val ln = Paint().apply { isAntiAlias = true; style = Paint.Style.STROKE; strokeWidth = 0.6f * density; color = 0xFF111111.toInt() }
+                    for ((col, fr) in pie.parts) {
+                        val sw = (360 * fr).toFloat()
+                        ps.color = col
+                        c.drawArc(ov, a0, sw, true, ps)
+                        if (pie.parts.size > 1) c.drawArc(ov, a0, sw, true, ln)
+                        a0 += sw
+                    }
+                    c.drawCircle(x, y, rr, stroke)
+                } else {
+                    fill.color = 0xFFDDDDDD.toInt(); c.drawCircle(x, y, 7f * density, fill); c.drawCircle(x, y, 7f * density, stroke)
+                }
+                val t = w.name + if (pie == null) " · none" else ""
+                c.drawText(t, x + 20f * density, y - 8f * density, halo)
+                c.drawText(t, x + 20f * density, y - 8f * density, label)
+                continue
+            }
+            val has = w.value != null && valued
             fill.color = if (has) MapGrid.color(((if (r.logScale) kotlin.math.log10(w.value!!) else w.value!!) - v0) / rg)
-            else if (state.property == MapProperty.WELLS) 0xFF5AA9E6.toInt() else 0xFFDDDDDD.toInt()
+            else if (!valued) 0xFF5AA9E6.toInt() else 0xFFDDDDDD.toInt()
             c.drawCircle(x, y, 6f * density, fill)
             c.drawCircle(x, y, 6f * density, stroke)
-            val t = w.name + if (state.property == MapProperty.WELLS) "" else " · " + (w.value?.let { fmt(it) } ?: "no value")
+            val t = w.name + if (!valued) "" else " · " + (w.value?.let { fmt(it) } ?: "no value")
             c.drawText(t, x + 9f * density, y - 5f * density, halo)
             c.drawText(t, x + 9f * density, y - 5f * density, label)
         }
@@ -196,7 +220,7 @@ private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
         txt.isFakeBoldText = true; txt.textSize = 14f * density; txt.textAlign = Paint.Align.CENTER
         c.drawText("N↑", size.width - 20f * density, 22f * density, txt)
         // colour bar
-        if (state.property != MapProperty.WELLS && r.wells.any { it.value != null }) {
+        if (valued && r.wells.any { it.value != null }) {
             val lx = size.width - legendW + 14f * density
             val ly0 = 40f * density; val ly1 = size.height - 40f * density
             val steps = 40
@@ -213,7 +237,7 @@ private fun MapCanvas(state: MapsState, r: MapResult, modifier: Modifier) {
 }
 
 @Composable
-private fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> String, onPick: (T) -> Unit) {
+internal fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> String, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }) { Text("$label: ${text(value)}", maxLines = 1) }
@@ -223,7 +247,7 @@ private fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> S
     }
 }
 
-private fun fmt(v: Double): String = when {
+internal fun fmt(v: Double): String = when {
     abs(v) >= 1000 -> "%.0f".format(v)
     abs(v) >= 100 -> "%.1f".format(v)
     abs(v) >= 1 -> "%.2f".format(v)

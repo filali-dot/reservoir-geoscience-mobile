@@ -32,6 +32,8 @@ import com.reservoirgeoscience.mobile.correlation.CorrelationScreen
 import com.reservoirgeoscience.mobile.correlation.CorrelationViewModel
 import com.reservoirgeoscience.mobile.maps.MapsScreen
 import com.reservoirgeoscience.mobile.maps.MapsViewModel
+import com.reservoirgeoscience.mobile.maps.IntelligenceScreen
+import com.reservoirgeoscience.mobile.maps.IntelligenceViewModel
 import com.reservoirgeoscience.mobile.corefacies.CoreScreen
 import com.reservoirgeoscience.mobile.corefacies.CoreViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
@@ -72,7 +74,7 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
     val nav = rememberNavController()
     NavHost(nav, startDestination = "wells") {
         composable("wells") {
-            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") }, theme = theme, onTheme = onTheme)
+            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") }, onIntelligence = { nav.navigate("intelligence") }, theme = theme, onTheme = onTheme)
         }
         composable("maps") {
             val vm: MapsViewModel = viewModel(key = "maps", factory = MapsViewModel.factory(repo))
@@ -82,6 +84,15 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                 )
             }) { padding -> MapsScreen(vm, Modifier.padding(padding)) }
+        }
+        composable("intelligence") {
+            val vm: IntelligenceViewModel = viewModel(key = "intelligence", factory = IntelligenceViewModel.factory(repo))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Geoscience Intelligence") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> IntelligenceScreen(vm, Modifier.padding(padding)) }
         }
         composable("correlation") {
             val vm: CorrelationViewModel = viewModel(key = "correlation", factory = CorrelationViewModel.factory(repo))

@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 /** Project screen: well list and imports from the Windows software. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit, onMaps: () -> Unit, theme: String = "system", onTheme: (String) -> Unit = {}) {
+fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit, onMaps: () -> Unit, onIntelligence: () -> Unit = {}, theme: String = "system", onTheme: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val wells by repo.observeWells().collectAsState(initial = emptyList())
@@ -101,6 +101,9 @@ fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelati
                 Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onCorrelation, enabled = busy == null) { Text("Well Correlation") }
                     Button(onClick = onMaps, enabled = busy == null) { Text("Geological Maps") }
+                }
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Button(onClick = onIntelligence, enabled = busy == null) { Text("Geoscience Intelligence") }
                 }
             }
             busy?.let {
