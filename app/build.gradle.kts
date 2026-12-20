@@ -12,8 +12,8 @@ android {
         applicationId = "com.reservoirgeoscience.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.7.1"
+        versionCode = 9
+        versionName = "0.8.0"
     }
 
     buildTypes {
@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":feature:corefacies"))
     implementation(project(":feature:electrofacies"))
     implementation(project(":feature:correlation"))
+    implementation(project(":feature:maps"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
