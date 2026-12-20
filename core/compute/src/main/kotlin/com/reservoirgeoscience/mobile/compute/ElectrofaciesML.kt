@@ -34,7 +34,7 @@ object ElectrofaciesML {
         }
     }
 
-    private fun seedOf(v: Long): Int = v.toInt()
+    internal fun seedOf(v: Long): Int = v.toInt()
 
     /** -999.25 and similar null values are missing, as in Windows. */
     fun sentinel(v: Double): Double? = if (!v.isFinite() || v < -900) null else v
@@ -206,13 +206,13 @@ object ElectrofaciesML {
 
     // ---------------------------------------------------------------- K-Means
 
-    private fun d2(x: DoubleArray, i: Int, c: DoubleArray, ci: Int, p: Int): Double {
+    internal fun d2(x: DoubleArray, i: Int, c: DoubleArray, ci: Int, p: Int): Double {
         var s = 0.0; val a = i * p; val b = ci * p
         for (j in 0 until p) { val t = x[a + j] - c[b + j]; s += t * t }
         return s
     }
 
-    private fun kpp(x: DoubleArray, n: Int, p: Int, k: Int, r: Rng): DoubleArray {
+    internal fun kpp(x: DoubleArray, n: Int, p: Int, k: Int, r: Rng): DoubleArray {
         val c = DoubleArray(k * p)
         val d = DoubleArray(n) { Double.POSITIVE_INFINITY }
         var i = floor(r.next() * n).toInt()
@@ -244,7 +244,7 @@ object ElectrofaciesML {
 
     class KMeansResult(val lab: IntArray, val centers: DoubleArray, val inertia: Double)
 
-    private fun lloyd(x: DoubleArray, n: Int, p: Int, c: DoubleArray, k: Int, maxIter: Int): KMeansResult {
+    internal fun lloyd(x: DoubleArray, n: Int, p: Int, c: DoubleArray, k: Int, maxIter: Int): KMeansResult {
         val lab = IntArray(n) { -1 }
         var it = 0
         while (it < maxIter) {
@@ -268,10 +268,14 @@ object ElectrofaciesML {
         return KMeansResult(lab, c, res.second)
     }
 
-    fun kmeans(x: DoubleArray, n: Int, p: Int, k: Int, seed: Int = 42, nInit: Int = 10, maxIter: Int = 300): KMeansResult {
+    fun kmeans(x: DoubleArray, n: Int, p: Int, k: Int, seed: Int = 42, nInit: Int = 10, maxIter: Int = 300): KMeansResult =
+        kmeansL(x, n, p, k, seed.toLong(), nInit, maxIter)
+
+    /** K-Means with a seed that may exceed an Int (as the doubles of Windows, used by GMM). */
+    fun kmeansL(x: DoubleArray, n: Int, p: Int, k: Int, seed: Long, nInit: Int = 10, maxIter: Int = 300): KMeansResult {
         var best: KMeansResult? = null
         for (t in 0 until nInit) {
-            val r = Rng(seedOf(seed.toLong() * 1000003 + t * 7919L + 1))
+            val r = Rng(seedOf(seed * 1000003 + t * 7919L + 1))
             val o = lloyd(x, n, p, kpp(x, n, p, k, r), k, maxIter)
             if (best == null || o.inertia < best.inertia - 1e-12) best = o
         }
@@ -282,7 +286,7 @@ object ElectrofaciesML {
 
     data class Quality(val inertia: Double, val ch: Double?, val db: Double?, val silhouette: Double?)
 
-    private fun sampleIdx(n: Int, cap: Int, seed: Int): IntArray {
+    fun sampleIdx(n: Int, cap: Int, seed: Int): IntArray {
         val idx = IntArray(n) { it }
         if (n <= cap) return idx
         val r = Rng(seedOf(seed.toLong() * 7 + 13))
@@ -408,9 +412,15 @@ object ElectrofaciesML {
         val confidence: DoubleArray? = null,
         val method: String,
         val details: List<String> = emptyList(),
+        /** Density & modes / Bayes: typical (training) samples. */
+        val typical: BooleanArray? = null,
+        /** Density & modes: density of each sample relative to the highest peak. */
+        val density: DoubleArray? = null,
+        /** Short code used for the default curve name (EF_KM5, EF_GMM4…). */
+        val tag: String = "EF",
     )
 
-    private fun classStats(ds: Dataset, lab: IntArray, k: Int, codes: List<String>, colors: List<String>): List<ClassStat> {
+    internal fun classStats(ds: Dataset, lab: IntArray, k: Int, codes: List<String>, colors: List<String>): List<ClassStat> {
         val n = ds.n; val p = ds.p
         val nn = IntArray(k); for (l in lab) nn[l]++
         return (0 until k).map { c ->
@@ -449,7 +459,7 @@ object ElectrofaciesML {
 
     class Forest(val k: Int, val p: Int, val trees: List<Tree>, val importance: DoubleArray, val oobAccuracy: Double?, val oobBalanced: Double?, val oobRecall: List<Double?>, val nUsed: Int)
 
-    private fun makeEdges(x: DoubleArray, n: Int, p: Int, maxBins: Int, seed: Int): List<DoubleArray> {
+    internal fun makeEdges(x: DoubleArray, n: Int, p: Int, maxBins: Int, seed: Int): List<DoubleArray> {
         val id = sampleIdx(n, 20000, seed); val m = id.size
         return (0 until p).map { j ->
             val v = DoubleArray(m) { x[id[it] * p + j] }.also { it.sort() }
@@ -460,7 +470,7 @@ object ElectrofaciesML {
         }
     }
 
-    private fun binData(x: DoubleArray, n: Int, p: Int, edges: List<DoubleArray>): ByteArray {
+    internal fun binData(x: DoubleArray, n: Int, p: Int, edges: List<DoubleArray>): ByteArray {
         val b = ByteArray(n * p)
         for (j in 0 until p) {
             val e = edges[j]; val ne = e.size
@@ -526,13 +536,13 @@ object ElectrofaciesML {
         return Tree(feat.toIntArray(), thr.toDoubleArray(), left.toIntArray(), right.toIntArray(), value.toDoubleArray())
     }
 
-    private fun leafOf(t: Tree, x: DoubleArray, o: Int): Int {
+    internal fun leafOf(t: Tree, x: DoubleArray, o: Int): Int {
         var nd = 0
         while (t.feat[nd] >= 0) nd = if (x[o + t.feat[nd]] <= t.thr[nd]) t.left[nd] else t.right[nd]
         return nd
     }
 
-    private fun stratSample(y: IntArray, k: Int, cap: Int, seed: Int): IntArray {
+    internal fun stratSample(y: IntArray, k: Int, cap: Int, seed: Int): IntArray {
         val n = y.size
         if (n <= cap) return IntArray(n) { it }
         val by = List(k) { ArrayList<Int>() }
@@ -549,13 +559,13 @@ object ElectrofaciesML {
     }
 
     /** Random Forest of Windows (rf): bootstrap, Gini on 64 bins, balanced class weights, OOB score. */
-    fun trainForest(x: DoubleArray, n: Int, p: Int, y: IntArray, k: Int, nTrees: Int = 100, maxDepth: Int = 14, minLeaf: Int = 5, mtry0: Int = 0, seed: Int = 42, maxTrain: Int = 20000): Forest {
+    fun trainForest(x: DoubleArray, n: Int, p: Int, y: IntArray, k: Int, nTrees: Int = 100, maxDepth: Int = 14, minLeaf: Int = 5, mtry0: Int = 0, seed: Int = 42, maxTrain: Int = 20000, balanced: Boolean = true): Forest {
         val idx = stratSample(y, k, maxTrain, seed); val m = idx.size
         val xs = DoubleArray(m * p); val ys = IntArray(m)
         for (i in 0 until m) { ys[i] = y[idx[i]]; for (j in 0 until p) xs[i * p + j] = x[idx[i] * p + j] }
         val cnt0 = DoubleArray(k); for (v in ys) cnt0[v]++
         val nz = cnt0.count { it > 0 }
-        val cw = DoubleArray(k) { c -> if (cnt0[c] > 0) m / (nz * cnt0[c]) else 0.0 }
+        val cw = DoubleArray(k) { c -> if (!balanced) 1.0 else if (cnt0[c] > 0) m / (nz * cnt0[c]) else 0.0 }
         val edges = makeEdges(xs, m, p, 64, seed)
         val b = binData(xs, m, p, edges)
         val w = DoubleArray(m) { cw[ys[it]] }

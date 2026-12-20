@@ -3,7 +3,13 @@ package com.reservoirgeoscience.mobile
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,9 +48,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = (application as GeoscienceApp).repository
+        val prefs = getSharedPreferences("display", MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                AppNavigation(repo)
+            // Display: follow the phone, or always Light / always Dark (chosen on the well list)
+            var theme by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
+            val dark = when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+            DisposableEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                onDispose {}
+            }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                AppNavigation(repo, theme) { t -> theme = t; prefs.edit().putString("theme", t).apply() }
             }
         }
     }
@@ -52,11 +68,11 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellRepository) {
+private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellRepository, theme: String, onTheme: (String) -> Unit) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = "wells") {
         composable("wells") {
-            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") })
+            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") }, theme = theme, onTheme = onTheme)
         }
         composable("maps") {
             val vm: MapsViewModel = viewModel(key = "maps", factory = MapsViewModel.factory(repo))
