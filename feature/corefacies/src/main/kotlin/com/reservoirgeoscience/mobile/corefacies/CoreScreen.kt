@@ -187,7 +187,7 @@ private fun CoreView(vm: CoreViewModel, state: CoreState, modifier: Modifier) {
         }
         HorizontalDivider(Modifier.padding(top = 4.dp))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
-            CoreLog(core, sel, zoom, onTap = { i -> if (i == sel) vm.edit(i) else vm.select(i) }, modifier = Modifier.fillMaxWidth())
+            CoreLog(core, sel, zoom, state.tops, onTap = { i -> if (i == sel) vm.edit(i) else vm.select(i) }, modifier = Modifier.fillMaxWidth())
             Text(
                 "Tap a bed to select it, tap it again to describe it.",
                 Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

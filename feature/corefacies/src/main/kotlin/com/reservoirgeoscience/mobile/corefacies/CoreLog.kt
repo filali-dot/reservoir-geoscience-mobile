@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.PathParser
 import com.reservoirgeoscience.mobile.model.CoreCatalog
 import com.reservoirgeoscience.mobile.model.CoreDescription
+import com.reservoirgeoscience.mobile.model.Top
+import com.reservoirgeoscience.mobile.welllog.drawTops
 import com.reservoirgeoscience.mobile.welllog.parseColor
 
 /** Column layout of the log, in fractions of the width. */
@@ -35,7 +37,7 @@ private const val HEADER_PX = 70f
  * facies and hydrocarbon shows. Tap a bed to select it.
  */
 @Composable
-fun CoreLog(core: CoreDescription, selected: Int, pxPerCm: Float, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun CoreLog(core: CoreDescription, selected: Int, pxPerCm: Float, tops: List<Top>, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
     val glyphs = remember { GlyphCache() }
     val total = core.totalCm.toFloat().coerceAtLeast(1f)
     val heightPx = HEADER_PX + total * pxPerCm + 40f
@@ -144,6 +146,11 @@ fun CoreLog(core: CoreDescription, selected: Int, pxPerCm: Float, onTap: (Int) -
         c.drawLine(xs, HEADER_PX, xs, y, line)
         c.drawLine(xf, HEADER_PX, xf, y, line)
         c.drawLine(xh, HEADER_PX, xh, y, line)
+        // well tops that fall inside the core
+        if (iv.isNotEmpty()) {
+            val d0 = iv.first().first
+            drawTops(c, tops, { d -> HEADER_PX + ((d - d0) * 100.0 * pxPerCm).toFloat() }, x0, w, HEADER_PX, y, labels = true, labelX = xs + 4f, textSize = 24f)
+        }
     }
 }
 

@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 data class CoreState(
     val loading: Boolean = true,
     val wellName: String = "",
+    /** Well tops, drawn on the core log where they fall inside the core. */
+    val tops: List<com.reservoirgeoscience.mobile.model.Top> = emptyList(),
     val cores: List<CoreItem> = emptyList(),
     /** Open core, or null when the list of cores is shown. */
     val coreId: Long? = null,
@@ -36,8 +38,9 @@ class CoreViewModel(private val repo: WellRepository, private val wellId: Long) 
 
     init {
         viewModelScope.launch {
-            val name = repo.loadWell(wellId, emptyList())?.name ?: ""
-            _state.update { it.copy(loading = false, wellName = name, cores = store.cores(wellId)) }
+            val well = repo.loadWell(wellId, emptyList())
+            val name = well?.name ?: ""
+            _state.update { it.copy(loading = false, wellName = name, tops = well?.tops ?: emptyList(), cores = store.cores(wellId)) }
         }
     }
 
