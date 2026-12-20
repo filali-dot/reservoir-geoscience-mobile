@@ -47,6 +47,21 @@ interface GeoscienceDao {
     @Insert
     suspend fun insertCores(cores: List<CoreEntity>)
 
+    @Insert
+    suspend fun insertCore(core: CoreEntity): Long
+
+    @Query("SELECT * FROM core WHERE id = :id")
+    suspend fun core(id: Long): CoreEntity?
+
+    @androidx.room.Update
+    suspend fun updateCore(core: CoreEntity)
+
+    @Query("DELETE FROM core WHERE id = :id")
+    suspend fun deleteCore(id: Long)
+
+    @Query("SELECT * FROM well WHERE name = :name LIMIT 1")
+    suspend fun wellByName(name: String): WellEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putSetting(setting: ProjectSettingEntity)
 

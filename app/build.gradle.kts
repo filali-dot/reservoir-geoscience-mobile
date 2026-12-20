@@ -12,8 +12,8 @@ android {
         applicationId = "com.reservoirgeoscience.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":feature:welllog"))
     implementation(project(":feature:petro"))
     implementation(project(":feature:crossplot"))
+    implementation(project(":feature:corefacies"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)

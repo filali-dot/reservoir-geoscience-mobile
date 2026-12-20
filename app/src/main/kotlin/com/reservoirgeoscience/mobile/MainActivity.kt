@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.reservoirgeoscience.mobile.corefacies.CoreScreen
+import com.reservoirgeoscience.mobile.corefacies.CoreViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
 import com.reservoirgeoscience.mobile.crossplot.CrossplotViewModel
 import com.reservoirgeoscience.mobile.petro.PetroScreen
@@ -60,6 +62,7 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     actions = {
                         TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petro") }
                         TextButton(onClick = { nav.navigate("xplot/$id") }) { Text("Crossplots") }
+                        TextButton(onClick = { nav.navigate("core/$id") }) { Text("Cores") }
                     },
                 )
             }) { padding -> WellLogScreen(vm, Modifier.padding(padding)) }
@@ -83,6 +86,16 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                 )
             }) { padding -> CrossplotScreen(vm, Modifier.padding(padding)) }
+        }
+        composable("core/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("wellId") ?: 0L
+            val vm: CoreViewModel = viewModel(key = "core$id", factory = CoreViewModel.factory(repo, id))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Core & Facies") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> CoreScreen(vm, Modifier.padding(padding)) }
         }
     }
 }
