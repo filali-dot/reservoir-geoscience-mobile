@@ -14,6 +14,7 @@ import com.reservoirgeoscience.mobile.compute.Zone
 import com.reservoirgeoscience.mobile.data.WellRepository
 import com.reservoirgeoscience.mobile.model.Curve
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -34,8 +35,6 @@ sealed class LabelSource {
 
 /** Results that the Linked view can show. */
 enum class Source(val label: String) { CLUSTER("Clustering"), DENSITY("Density classes"), BAYES("Bayes assignment"), SUP("Supervised") }
-
-enum class ColorMode(val label: String) { CLASSES("Classes"), MINE("My colours"), NONE("Grey") }
 
 data class EfSettings(
     val inputs: List<String> = emptyList(),
@@ -78,9 +77,6 @@ data class EfSettings(
     val sup: Supervised.Params = Supervised.Params(),
     // linked view
     val source: Source = Source.CLUSTER,
-    val colorMode: ColorMode = ColorMode.CLASSES,
-    val brush: Int = 1,
-    val lx1: Int = 0, val ly1: Int = 1, val lx2: Int = 0, val ly2: Int = 2, val lh: Int = 0,
 )
 
 data class EfState(
@@ -109,6 +105,11 @@ data class EfState(
     val selection: BooleanArray? = null,
     val mine: IntArray? = null,
     val linkVersion: Int = 0,
+    val link: LinkSettings = LinkSettings(),
+    val linkData: LinkData? = null,
+    val filter: Filter? = null,
+    /** Depth window of the log (null = whole well). */
+    val zoom: Pair<Double, Double>? = null,
     /** Curves shown beside the class track (inputs, original values). */
     val display: List<Curve> = emptyList(),
     val message: String? = null,
@@ -123,8 +124,11 @@ class ElectrofaciesViewModel(private val repo: WellRepository, private val wellI
     private var bedIntervals: List<Triple<Double, Double, String>> = emptyList()
     private var densDs: ElectrofaciesML.Dataset? = null
 
+    private val gson = com.google.gson.Gson()
+
     init {
         viewModelScope.launch {
+            repo.setting(LINK_KEY)?.let { js -> runCatching { gson.fromJson(js, LinkSettings::class.java) }.getOrNull()?.let { ls -> _state.update { it.copy(link = sane(ls)) } } }
             val headers = repo.curveHeaders(wellId)
             val names = headers.map { it.name }
             val well = repo.loadWell(wellId, emptyList())
@@ -314,30 +318,152 @@ class ElectrofaciesViewModel(private val repo: WellRepository, private val wellI
 
     // ------------------------------------------------------------ linked view
 
-    private fun EfState.withSource(src: Source): EfState {
-        val r = result(src) ?: return this
-        return copy(settings = settings.copy(source = src), selection = BooleanArray(r.dataset.n), mine = IntArray(r.dataset.n), linkVersion = linkVersion + 1)
+    private fun EfState.withSource(src: Source): EfState =
+        if (result(src) == null) this else copy(settings = settings.copy(source = src), linkData = null, selection = null, mine = null, filter = null, zoom = null, linkVersion = linkVersion + 1)
+
+    fun setSource(src: Source) { _state.update { it.withSource(src) }; rebuildLink() }
+
+    /** Builds the samples of the Linked view when the result or the added logs / formulas / petro parameters changed. */
+    fun ensureLink() {
+        val st = _state.value
+        val r = st.result(st.settings.source) ?: return
+        val d = st.linkData
+        if (d != null && d.r === r && d.extraSig == signature(st.link)) return
+        rebuildLink()
     }
 
-    fun setSource(src: Source) = _state.update { it.withSource(src) }
+    private var linkJob: Job? = null
 
-    /** Selects the samples for which [pick] is true (replaces the selection). */
-    fun select(pick: (Int) -> Boolean) = _state.update { st ->
-        val r = st.result(st.settings.source) ?: return@update st
-        val sel = BooleanArray(r.dataset.n) { pick(it) }
+    private fun rebuildLink() {
+        linkJob?.cancel()
+        linkJob = viewModelScope.launch {
+            val st = _state.value
+            val src = st.settings.source
+            val r = st.result(src) ?: return@launch
+            val d = runCatching {
+                withContext(Dispatchers.Default) { buildLinkData(r, src, st.link, st.curveNames, st.tops.map { it.name to it.depth }) { curve(it) } }
+            }.getOrElse { e -> _state.update { it.copy(message = e.message ?: "Error") }; return@launch }
+            _state.update { cur ->
+                val same = cur.linkData?.r === r
+                cur.copy(
+                    linkData = d,
+                    selection = cur.selection?.takeIf { same && it.size == d.n } ?: BooleanArray(d.n),
+                    mine = cur.mine?.takeIf { same && it.size == d.n } ?: IntArray(d.n),
+                    link = cur.link.let { l -> if (l.mode.startsWith("f:") && l.mode.substring(2) !in d.vn) l.copy(mode = "class") else l },
+                ).refiltered()
+            }
+        }
+    }
+
+    private fun EfState.refiltered(): EfState {
+        val d = linkData ?: return this
+        val f = filterOf(d, link)
+        val sel = selection?.copyOf() ?: BooleanArray(d.n)
+        for (i in sel.indices) if (!f.flt[i]) sel[i] = false
+        return copy(filter = f, selection = sel, linkVersion = linkVersion + 1)
+    }
+
+    /** Changes the Linked view settings (saved with the project). */
+    fun updateLink(f: (LinkSettings) -> LinkSettings) {
+        val old = _state.value.link
+        _state.update { it.copy(link = sane(f(it.link))).refiltered() }
+        val nw = _state.value.link
+        viewModelScope.launch { runCatching { repo.putSetting(LINK_KEY, gson.toJson(nw)) } }
+        if (signature(old) != signature(nw)) rebuildLink()
+    }
+
+    private fun sane(l: LinkSettings): LinkSettings {
+        fun <T> four(a: List<T>?, d: T) = List(4) { a?.getOrNull(it) ?: d }
+        return l.copy(
+            cv = four(l.cv, ""), cx = four(l.cx, emptyList()), fill = four(l.fill, false),
+            fcol = four(l.fcol, listOf("#ffd966", "#9ec5f4")).map { if (it.size == 2) it else listOf("#ffd966", "#9ec5f4") },
+            palette = if (l.palette.size == 8) l.palette else LKP0, cur = l.cur.coerceIn(1, 8), bins = l.bins.coerceIn(5, 100),
+            xp = l.xp.ifEmpty { listOf(Xp("A"), Xp("B")) },
+        )
+    }
+
+    fun setZoom(z: Pair<Double, Double>?) = _state.update { it.copy(zoom = z) }
+
+    /** Selects the visible samples for which [pick] is true (replaces the selection unless "add" is on). */
+    fun selectWhere(pick: (Int) -> Boolean) = _state.update { st ->
+        val d = st.linkData ?: return@update st
+        val flt = st.filter?.flt ?: BooleanArray(d.n) { true }
+        val sel = if (st.link.addMode) (st.selection?.copyOf() ?: BooleanArray(d.n)) else BooleanArray(d.n)
+        for (i in 0 until d.n) if (flt[i] && pick(i)) sel[i] = true
         st.copy(selection = sel, linkVersion = st.linkVersion + 1)
     }
 
-    fun clearSelection() = select { false }
+    fun clearSelection() = _state.update { st -> st.copy(selection = st.selection?.let { BooleanArray(it.size) }, linkVersion = st.linkVersion + 1) }
 
-    fun paint() = _state.update { st ->
-        val sel = st.selection ?: return@update st
+    /** "Colour the selection": gives the brush colour, clears the selection and shows my colours. */
+    fun paint() {
+        val st = _state.value
+        val sel = st.selection ?: return
+        if (sel.none { it }) return
         val mine = (st.mine ?: IntArray(sel.size)).copyOf()
-        for (i in sel.indices) if (sel[i]) mine[i] = st.settings.brush
-        st.copy(mine = mine, settings = st.settings.copy(colorMode = ColorMode.MINE), linkVersion = st.linkVersion + 1)
+        for (i in sel.indices) if (sel[i]) mine[i] = st.link.cur
+        _state.update { it.copy(mine = mine, selection = BooleanArray(sel.size)) }
+        updateLink { it.copy(mode = "mine") }
     }
 
     fun clearMine() = _state.update { st -> st.copy(mine = st.mine?.let { IntArray(it.size) }, linkVersion = st.linkVersion + 1) }
+
+    /** Selects the clean · porous · hydrocarbon-saturated samples (lkPetroSelect). */
+    fun petroSelect() = _state.update { st ->
+        val d = st.linkData ?: return@update st
+        val flt = st.filter?.flt ?: return@update st
+        val p = st.link.petro
+        val sel = BooleanArray(d.n) { i ->
+            if (!flt[i]) false else {
+                var ok = true; var any = false
+                if (d.iVsh >= 0 && d.v[d.iVsh][i].isFinite()) { any = true; if (d.v[d.iVsh][i] > p.cv) ok = false }
+                if (d.iPhie >= 0 && d.v[d.iPhie][i].isFinite()) { any = true; if (d.v[d.iPhie][i] < p.cp) ok = false }
+                if (d.iSw >= 0 && d.v[d.iSw][i].isFinite()) { any = true; if (d.v[d.iSw][i] > p.cs) ok = false }
+                any && ok
+            }
+        }
+        st.copy(selection = sel, linkVersion = st.linkVersion + 1)
+    }
+
+    /** Selected samples as CSV (lkCsv): well, depth, class, label, my colour, unit, then every variable. */
+    fun selectionCsv(): String {
+        val st = _state.value
+        val d = st.linkData ?: return ""
+        val sel = st.selection ?: return ""
+        val tops = d.tops.sortedBy { it.second }
+        fun q(v: Any): String { val t = v.toString(); return if (Regex("[\",;\n]").containsMatchIn(t)) "\"" + t.replace("\"", "\"\"") + "\"" else t }
+        val sb = StringBuilder()
+        sb.append((listOf("well", "depth_m", "class", "label", "my_colour", "unit") + d.vn).joinToString(",") { q(it) }).append('\n')
+        for (i in 0 until d.n) {
+            if (!sel[i]) continue
+            val z = d.depth[i]
+            val unit = tops.lastOrNull { it.second <= z }?.first ?: "(above the first top / no tops)"
+            val row = arrayListOf<Any>(st.wellName, num(z), "UC${d.lab[i] + 1}", d.className(st.link, d.lab[i]), st.mine?.get(i)?.takeIf { it > 0 } ?: "", unit)
+            for (a in d.v) row += if (a[i].isFinite()) num(Math.round(a[i] * 1e5) / 1e5) else ""
+            sb.append(row.joinToString(",") { q(it) }).append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun num(v: Double): String = if (v == Math.rint(v) && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+
+    fun say(m: String) = _state.update { it.copy(message = m) }
+
+    /** Saves a formula result made of class codes (1 = UC1…) as a discrete curve. */
+    fun saveFormula(name: String, curveName: String) = launchBusy("Saving…") {
+        val d = _state.value.linkData ?: return@launchBusy
+        val j = d.vn.indexOf(name)
+        require(j >= 0) { "This formula cannot be computed: nothing to save." }
+        val a = d.v[j]
+        var nv = 0; var bad = 0
+        for (x in a) { if (!x.isFinite()) continue; nv++; if (x < 1 || x > 40 || kotlin.math.abs(x - Math.rint(x)) > 1e-6) bad++ }
+        require(nv > 0) { "The formula gives no value: nothing to save." }
+        require(bad == 0) { "Cannot save: $bad value(s) are not class codes. A class result must be whole numbers from 1 (1 = UC1, 2 = UC2…), for example IF(CLASS = 1 AND V1 < 0.35, 2, CLASS)." }
+        val c = Curve(curveName, "", d.depth.copyOf(), DoubleArray(d.n) { if (a[it].isFinite()) Math.rint(a[it]) else -999.25 })
+        repo.saveCurve(wellId, c)
+        val nu = d.n - nv
+        _state.update { it.copy(curveNames = (it.curveNames - curveName) + curveName, message = "Saved as curve $curveName (codes 1 = UC1, 2 = UC2…)" + (if (nu > 0) ", $nu sample(s) without class." else ".") + " The original result is not modified.") }
+    }
 
     // ------------------------------------------------------------ save
 
@@ -379,6 +505,7 @@ class ElectrofaciesViewModel(private val repo: WellRepository, private val wellI
     }
 
     companion object {
+        const val LINK_KEY = "linked_view"
         fun factory(repo: WellRepository, wellId: Long) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = ElectrofaciesViewModel(repo, wellId) as T

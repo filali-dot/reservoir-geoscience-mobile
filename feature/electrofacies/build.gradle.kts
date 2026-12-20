@@ -19,6 +19,8 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:compute"))
+    implementation(libs.gson)
+    implementation(libs.androidx.activity.compose)
     implementation(project(":feature:welllog"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

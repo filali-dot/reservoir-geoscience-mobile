@@ -75,8 +75,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Palette of the Linked view (as LKP in Windows). */
-private val BRUSH = listOf("#e6194b", "#ffe119", "#3cb44b", "#4363d8", "#911eb4", "#f58231", "#46f0f0", "#808080")
 
 /**
  * Electrofacies, organised like the Windows ML module: "Unsupervised
@@ -402,85 +400,6 @@ private fun Confusion(c: DoubleArray, names: List<String>) {
     }
 }
 
-// =============================================================== Linked view
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LinkedPanel(state: EfState, vm: ElectrofaciesViewModel) {
-    val s = state.settings
-    Warn("Linked view (EasyTrace approach): drag a rectangle on a crossplot, a range on the histogram or an interval on the log; the same samples are highlighted everywhere. Give them a colour with the palette: the colours stay on the samples in every view. Nothing is written into the wells.")
-    val avail = Source.entries.filter { state.result(it) != null }
-    if (avail.isEmpty()) { Hint("Run a clustering, create density classes or train a supervised model first."); return }
-    val src = if (s.source in avail) s.source else avail.first()
-    val r = state.result(src)!!
-    if (state.selection?.size != r.dataset.n) LaunchedEffect(src) { vm.setSource(src) }
-    val sel = state.selection?.takeIf { it.size == r.dataset.n } ?: BooleanArray(r.dataset.n)
-    val mine = state.mine?.takeIf { it.size == r.dataset.n } ?: IntArray(r.dataset.n)
-    val ds = r.dataset
-    val keys = ds.keys
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Picker("Classes from", src, avail, { it.label + " · " + state.result(it)!!.method }) { vm.setSource(it) }
-        Picker("Colours", s.colorMode, ColorMode.entries, { it.label }) { vm.update(s.copy(colorMode = it)) }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Palette:", style = MaterialTheme.typography.bodySmall)
-        BRUSH.forEachIndexed { i, c ->
-            Box(
-                Modifier.size(28.dp).background(parseColor(c, Color.Gray))
-                    .border(if (s.brush == i + 1) 3.dp else 1.dp, Color.Black).clickable { vm.update(s.copy(brush = i + 1)) },
-            )
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(enabled = sel.any { it }, onClick = { vm.paint() }) { Text("Paint the selection") }
-        OutlinedButton(onClick = { vm.clearSelection() }) { Text("Clear selection") }
-        OutlinedButton(onClick = { vm.clearMine() }) { Text("Clear my colours") }
-    }
-    val nSel = sel.count { it }
-    val perClass = IntArray(r.classes.size).also { a -> for (i in sel.indices) if (sel[i]) a[r.labels[i]]++ }
-    Text(
-        "$nSel selected of ${ds.n}" + if (nSel > 0) " — " + r.classes.withIndex().filter { perClass[it.index] > 0 }.joinToString(" · ") { (i, c) -> "${c.code}: ${perClass[i]} (%.0f %%)".format(perClass[i] * 100.0 / nSel) } else "",
-        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold,
-    )
-    val brush = parseColor(BRUSH[s.brush - 1], Color.Red).toArgb()
-    val clsCol = r.classes.map { parseColor(it.color, Color.Gray).toArgb() }
-    val grey = android.graphics.Color.rgb(0x9a, 0xa4, 0xad)
-    val colorOf: (Int) -> Int = { i ->
-        when {
-            sel[i] -> brush
-            s.colorMode == ColorMode.MINE && mine[i] > 0 -> parseColor(BRUSH[mine[i] - 1], Color.Gray).toArgb()
-            s.colorMode == ColorMode.NONE -> grey
-            else -> clsCol[r.labels[i]]
-        }
-    }
-    val col = remember(state.linkVersion, s.colorMode, s.brush, src) { IntArray(ds.n) { colorOf(it) } }
-    val p = ds.p
-    fun column(j: Int) = DoubleArray(ds.n) { ds.raw[it * p + j] }
-    // two crossplots
-    listOf(Triple(s.lx1, s.ly1, 0), Triple(s.lx2, s.ly2, 1)).forEach { (x0, y0, w) ->
-        if (w == 1 && p < 2) return@forEach
-        val jx = x0.coerceAtMost(p - 1); val jy = y0.coerceAtMost(p - 1)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Picker("X", jx, keys.indices.toList(), { label(keys[it]) }) { vm.update(if (w == 0) s.copy(lx1 = it) else s.copy(lx2 = it)) }
-            Picker("Y", jy, keys.indices.toList(), { label(keys[it]) }) { vm.update(if (w == 0) s.copy(ly1 = it) else s.copy(ly2 = it)) }
-        }
-        val xs = remember(r, jx) { column(jx) }; val ys = remember(r, jy) { column(jy) }
-        val rx = robust(xs); val ry = robust(ys)
-        ScatterCanvas(
-            xs, ys, label(keys[jx]), label(keys[jy]), Modifier.fillMaxWidth().aspectRatio(1.2f), rangeX = rx, rangeY = ry,
-            selected = sel, brushRect = { a, b -> vm.select { i -> xs[i] in min(a.x, b.x)..max(a.x, b.x) && ys[i] in min(a.y, b.y)..max(a.y, b.y) } },
-        ) { col[it] }
-    }
-    // histogram
-    val jh = s.lh.coerceAtMost(p - 1)
-    Picker("Histogram", jh, keys.indices.toList(), { label(keys[it]) }) { vm.update(s.copy(lh = it)) }
-    val hv = remember(r, jh) { column(jh) }
-    Histogram(hv, r, sel, s.colorMode == ColorMode.NONE, brush, label(keys[jh]), robust(hv), Modifier.fillMaxWidth().height(240.dp)) { a, b -> vm.select { i -> hv[i] in min(a, b)..max(a, b) } }
-    // log
-    Text("Log: drag vertically to select an interval", style = MaterialTheme.typography.bodySmall)
-    LinkLog(r, col, sel, state.display, state.tops, Modifier.fillMaxWidth().height(560.dp)) { a, b -> vm.select { i -> ds.depth[i] in min(a, b)..max(a, b) } }
-}
-
 /** Generic crossplot canvas; optional rectangle brushing (values in data units). */
 @Composable
 private fun ScatterCanvas(
@@ -543,99 +462,6 @@ private fun ScatterCanvas(
         drag?.let { (a, bb) ->
             val rp = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = android.graphics.Color.BLACK; pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f) }
             c.drawRect(min(a.x, bb.x), min(a.y, bb.y), max(a.x, bb.x), max(a.y, bb.y), rp)
-        }
-    }
-}
-
-@Composable
-private fun Histogram(v: DoubleArray, r: Classification, sel: BooleanArray, grey: Boolean, brush: Int, xLabel: String, range: Pair<Double, Double>, modifier: Modifier, onRange: (Double, Double) -> Unit) {
-    val axis = MaterialTheme.colorScheme.onSurfaceVariant
-    val l = 80f; val t = 10f; val b = 60f; val rgt = 16f
-    val nb = 30; val k = r.classes.size
-    val (r0, r1) = range
-    val bw = (r1 - r0) / nb
-    val cnt = Array(nb) { IntArray(k) }; val sc = IntArray(nb)
-    for (i in v.indices) {
-        val x = v[i]
-        if (!(x >= r0 && x < r1 + 1e-12)) continue
-        val bi = min(nb - 1, floor((x - r0) / bw).toInt())
-        cnt[bi][r.labels[i]]++; if (sel[i]) sc[bi]++
-    }
-    val mx = max(1, cnt.maxOf { it.sum() })
-    var drag by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    Canvas(
-        modifier.pointerInput(v, range) {
-            fun toData(x: Float): Double { val pw = size.width - l - rgt; return r0 + ((x - l) / pw).coerceIn(0f, 1f) * (r1 - r0) }
-            var start = 0f
-            detectDragGestures(
-                onDragStart = { start = it.x; drag = it.x to it.x },
-                onDrag = { ch, _ -> drag = start to ch.position.x },
-                onDragEnd = { drag?.let { (a, c) -> onRange(toData(a), toData(c)) }; drag = null },
-                onDragCancel = { drag = null },
-            )
-        },
-    ) {
-        val c = drawContext.canvas.nativeCanvas
-        val pw = size.width - l - rgt; val ph = size.height - t - b
-        val txt = Paint().apply { isAntiAlias = true; textSize = 22f; color = axis.toArgb() }
-        val stroke = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = android.graphics.Color.DKGRAY }
-        val fill = Paint().apply { style = Paint.Style.FILL }
-        fun px(x: Double) = l + ((x - r0) / (r1 - r0) * pw).toFloat()
-        fun py(n: Double) = t + ph - (n / mx * ph).toFloat()
-        val tot = v.size.coerceAtLeast(1)
-        for (pc in ticks(0.0, mx * 100.0 / tot, 4)) c.drawText("%.1f".format(pc), 4f, py(pc / 100 * tot) + 8f, txt)
-        for (x in ticks(r0, r1, 5)) c.drawText(fmt(x), px(x) - 18f, t + ph + 24f, txt)
-        for (bi in 0 until nb) {
-            val xa = px(r0 + bi * bw); val xb = px(r0 + (bi + 1) * bw)
-            var acc = 0
-            for (cc in 0 until k) {
-                val n = cnt[bi][cc]; if (n == 0) continue
-                fill.color = if (grey) android.graphics.Color.rgb(0x9a, 0xa4, 0xad) else parseColor(r.classes[cc].color, Color.Gray).toArgb()
-                c.drawRect(xa, py((acc + n).toDouble()), xb - 1f, py(acc.toDouble()), fill)
-                c.drawRect(xa, py((acc + n).toDouble()), xb - 1f, py(acc.toDouble()), stroke)
-                acc += n
-            }
-            if (sc[bi] > 0) {
-                fill.color = brush
-                val w = xb - xa
-                c.drawRect(xa + w * 0.22f, py(sc[bi].toDouble()), xa + w * 0.78f, py(0.0), fill)
-                c.drawRect(xa + w * 0.22f, py(sc[bi].toDouble()), xa + w * 0.78f, py(0.0), stroke)
-            }
-        }
-        stroke.strokeWidth = 2f; stroke.color = android.graphics.Color.BLACK
-        c.drawRect(l, t, l + pw, t + ph, stroke)
-        c.drawText("$xLabel — % of the samples, stacked by class (selected = inner bar)", l, size.height - 8f, txt)
-        drag?.let { (a, bb) ->
-            fill.color = android.graphics.Color.argb(50, 0, 0, 0)
-            c.drawRect(min(a, bb), t, max(a, bb), t + ph, fill)
-        }
-    }
-}
-
-/** Log of the linked view: input curves and the colour track (class, own colour or selection). */
-@Composable
-private fun LinkLog(r: Classification, col: IntArray, sel: BooleanArray, curves: List<Curve>, tops: List<com.reservoirgeoscience.mobile.model.Top>, modifier: Modifier, onInterval: (Double, Double) -> Unit) {
-    val ds = r.dataset
-    val top = 50f; val bottom = 10f
-    val d0 = ds.depth.first(); val d1 = ds.depth.last()
-    var drag by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    Box(
-        modifier.pointerInput(ds) {
-            fun toDepth(y: Float): Double { val h = size.height - top - bottom; return d0 + ((y - top) / h).coerceIn(0f, 1f) * (d1 - d0) }
-            var start = 0f
-            detectDragGestures(
-                onDragStart = { start = it.y; drag = it.y to it.y },
-                onDrag = { ch, _ -> drag = start to ch.position.y },
-                onDragEnd = { drag?.let { (a, b) -> onInterval(toDepth(a), toDepth(b)) }; drag = null },
-                onDragCancel = { drag = null },
-            )
-        },
-    ) {
-        ResultLog(r, curves, tops, Modifier.fillMaxSize(), colors = col, selection = sel)
-        Canvas(Modifier.fillMaxSize()) {
-            drag?.let { (a, b) ->
-                drawRect(Color(0x33000000), topLeft = Offset(0f, min(a, b)), size = androidx.compose.ui.geometry.Size(size.width, abs(b - a)))
-            }
         }
     }
 }
@@ -863,20 +689,20 @@ private fun ResultLog(
 }
 
 @Composable
-private fun Cell(t: String, w: Int) = Text(t, Modifier.width(w.dp).padding(2.dp), style = MaterialTheme.typography.bodySmall)
+internal fun Cell(t: String, w: Int) = Text(t, Modifier.width(w.dp).padding(2.dp), style = MaterialTheme.typography.bodySmall)
 
 @Composable
-private fun Hint(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Hint(t: String) = Text(t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun Warn(t: String) = Text(
+internal fun Warn(t: String) = Text(
     t, Modifier.fillMaxWidth().background(Color(0xFFFFF4E5)).padding(8.dp),
     style = MaterialTheme.typography.bodySmall, color = Color(0xFF5D4037),
 )
 
 /** Text field that keeps what is typed and reports each change. */
 @Composable
-private fun NumField(label: String, value: String, width: Int, hint: String = "", onChange: (String) -> Unit) {
+internal fun NumField(label: String, value: String, width: Int, hint: String = "", onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     OutlinedTextField(
         text, { text = it; onChange(it) }, Modifier.width(width.dp), label = { Text(label, style = MaterialTheme.typography.labelSmall) },
@@ -886,13 +712,13 @@ private fun NumField(label: String, value: String, width: Int, hint: String = ""
 }
 
 @Composable
-private fun SmallField(value: String, onChange: (String) -> Unit) {
+internal fun SmallField(value: String, onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     OutlinedTextField(text, { text = it; onChange(it) }, singleLine = true, textStyle = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> String, onPick: (T) -> Unit) {
+internal fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> String, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }) { Text("$label: ${text(value)}") }
@@ -902,9 +728,9 @@ private fun <T> Picker(label: String, value: T, options: List<T>, text: (T) -> S
     }
 }
 
-private fun label(key: String) = if (ElectrofaciesML.canonOf(key) == ElectrofaciesML.Canon.RES) "log10 $key" else key
+internal fun label(key: String) = if (ElectrofaciesML.canonOf(key) == ElectrofaciesML.Canon.RES) "log10 $key" else key
 
-private fun fmt(v: Double?): String = when {
+internal fun fmt(v: Double?): String = when {
     v == null || !v.isFinite() -> "–"
     abs(v) >= 100 -> "%.0f".format(v)
     abs(v) >= 1 -> "%.2f".format(v)
@@ -926,7 +752,7 @@ private fun robust(a: DoubleArray): Pair<Double, Double> {
     return lo to hi
 }
 
-private fun ticks(a: Double, b: Double, m: Int): List<Double> {
+internal fun ticks(a: Double, b: Double, m: Int): List<Double> {
     if (!(b > a)) return emptyList()
     var st = 10.0.pow(floor(log10((b - a) / m)))
     val q = (b - a) / m / st

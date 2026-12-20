@@ -286,7 +286,7 @@ object ElectrofaciesML {
 
     data class Quality(val inertia: Double, val ch: Double?, val db: Double?, val silhouette: Double?)
 
-    internal fun sampleIdx(n: Int, cap: Int, seed: Int): IntArray {
+    fun sampleIdx(n: Int, cap: Int, seed: Int): IntArray {
         val idx = IntArray(n) { it }
         if (n <= cap) return idx
         val r = Rng(seedOf(seed.toLong() * 7 + 13))
