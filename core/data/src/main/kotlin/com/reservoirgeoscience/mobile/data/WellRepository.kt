@@ -25,6 +25,10 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
     /** Core descriptions of the wells (Core & Facies). */
     val cores = CoreStore(db, photoDir)
 
+    /** Bumped when wells or curves change (imports, saved curves): windows kept open with "Keep" then start fresh. */
+    val dataVersion = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    private fun bump() { dataVersion.value = dataVersion.value + 1 }
+
     fun observeWells(): Flow<List<WellSummary>> = dao.observeWells()
 
     /**
@@ -47,6 +51,7 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
             var wells = 0; var curves = 0; var tops = 0; var cores = 0
             for (well in channel) {
                 db.withTransaction { saveWell(well, sourceName) }
+                bump()
                 wells++; curves += well.curves.size; tops += well.tops.size; cores += well.cores.size
                 onProgress(well.name)
             }
@@ -59,6 +64,7 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
         val las = LasReader.read(reader)
         val well = Well(sourceId = null, name = las.wellName ?: fallbackName, curves = las.curves)
         db.withTransaction { saveWell(well, fallbackName) }
+        bump()
         ImportReport(1, well.curves.size, 0, 0)
     }
 
@@ -112,7 +118,7 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
         )
     }
 
-    suspend fun clear() = dao.deleteAllWells()
+    suspend fun clear() { dao.deleteAllWells(); bump() }
 
     /** Adds a curve computed on the phone (e.g. electrofacies), replacing a curve of the same name. */
     suspend fun saveCurve(wellId: Long, c: Curve) = withContext(Dispatchers.IO) {
@@ -126,6 +132,7 @@ class WellRepository(private val db: GeoscienceDatabase, photoDir: java.io.File)
                 )
             ))
         }
+        bump()
     }
 
     /** Project-level setting (text, usually JSON), or null when never saved. */

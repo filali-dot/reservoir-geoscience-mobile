@@ -70,12 +70,64 @@ fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelati
     val pickJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { import(it, las = false) }
     val pickLas = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { import(it, las = true) }
 
+    // ---- project: save / open / new
+    val activity = context as android.app.Activity
+    var projectName by remember { mutableStateOf(ProjectFiles.name(context)) }
+    var projectMenu by remember { mutableStateOf(false) }
+    /** "open" or "new", waiting for the answer to "Save the current project first?" or for that save. */
+    var pending by remember { mutableStateOf<String?>(null) }
+    var ask by remember { mutableStateOf(false) }
+    var afterSave by remember { mutableStateOf<String?>(null) }
+    val pickProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = "Opening ${displayName(uri)}…"
+            val r = runCatching { ProjectFiles.open(context, uri, displayName(uri)) }
+            if (r.isSuccess) ProjectFiles.restart(activity)
+            else { busy = null; message = "Open failed: ${r.exceptionOrNull()?.message}. The current project is unchanged." }
+        }
+    }
+    fun go(action: String) {
+        if (action == "open") pickProject.launch(arrayOf("*/*"))
+        else scope.launch { busy = "Starting a new project…"; ProjectFiles.newProject(context); ProjectFiles.restart(activity) }
+    }
+    val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val next = afterSave; afterSave = null
+        if (uri != null) scope.launch {
+            busy = "Saving the project…"
+            val r = runCatching { ProjectFiles.save(context, uri, displayName(uri)) }
+            busy = null
+            projectName = ProjectFiles.name(context)
+            message = r.fold({ "Project saved: ${displayName(uri)}" }, { "Saving failed: ${it.message}" })
+            if (r.isSuccess && next != null) go(next)
+        }
+    }
+    if (ask) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { ask = false; pending = null },
+        title = { Text(if (pending == "open") "Open another project" else "New project") },
+        text = { Text("The current project ($projectName) will be closed. Save it first?") },
+        confirmButton = { TextButton(onClick = { ask = false; afterSave = pending; pending = null; saveProject.launch(ProjectFiles.fileName(context)) }) { Text("Save first") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { ask = false; pending = null }) { Text("Cancel") }
+                TextButton(onClick = { val a = pending; ask = false; pending = null; a?.let(::go) }) { Text("Don't save") }
+            }
+        },
+    )
+
     var themeMenu by remember { mutableStateOf(false) }
     val themes = listOf("system" to "Same as the phone", "light" to "Light", "dark" to "Dark")
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Reservoir Geoscience Mobile") },
             actions = {
+                androidx.compose.foundation.layout.Box {
+                    TextButton(onClick = { projectMenu = true }, enabled = busy == null) { Text("Project") }
+                    androidx.compose.material3.DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Save project…") }, onClick = { projectMenu = false; saveProject.launch(ProjectFiles.fileName(context)) })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Open project…") }, onClick = { projectMenu = false; pending = "open"; ask = true })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("New project") }, onClick = { projectMenu = false; pending = "new"; ask = true })
+                    }
+                }
                 androidx.compose.foundation.layout.Box {
                     TextButton(onClick = { themeMenu = true }) { Text("Display: " + (if (theme == "system") "Auto" else themes.first { it.first == theme }.second)) }
                     androidx.compose.material3.DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
@@ -91,6 +143,7 @@ fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelati
         )
     }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            Text("Project: $projectName", Modifier.padding(start = 12.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "*/*")) }, enabled = busy == null) {
                     Text("Import all wells (JSON)")

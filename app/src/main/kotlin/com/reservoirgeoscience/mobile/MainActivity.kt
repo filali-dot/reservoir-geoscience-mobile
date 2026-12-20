@@ -76,41 +76,45 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
         composable("wells") {
             WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") }, onIntelligence = { nav.navigate("intelligence") }, theme = theme, onTheme = onTheme)
         }
-        composable("maps") {
-            val vm: MapsViewModel = viewModel(key = "maps", factory = MapsViewModel.factory(repo))
+        composable("maps") { entry ->
+            val vm: MapsViewModel = keptViewModel(entry, "maps", "maps", MapsViewModel.factory(repo))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Geological Maps") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("maps") },
                 )
             }) { padding -> MapsScreen(vm, Modifier.padding(padding)) }
         }
-        composable("intelligence") {
-            val vm: IntelligenceViewModel = viewModel(key = "intelligence", factory = IntelligenceViewModel.factory(repo))
+        composable("intelligence") { entry ->
+            val vm: IntelligenceViewModel = keptViewModel(entry, "intelligence", "intelligence", IntelligenceViewModel.factory(repo))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Geoscience Intelligence") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("intelligence") },
                 )
             }) { padding -> IntelligenceScreen(vm, Modifier.padding(padding)) }
         }
-        composable("correlation") {
-            val vm: CorrelationViewModel = viewModel(key = "correlation", factory = CorrelationViewModel.factory(repo))
+        composable("correlation") { entry ->
+            val vm: CorrelationViewModel = keptViewModel(entry, "correlation", "correlation", CorrelationViewModel.factory(repo))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Well Correlation") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("correlation") },
                 )
             }) { padding -> CorrelationScreen(vm, Modifier.padding(padding)) }
         }
         composable("log/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
-            val vm: WellLogViewModel = viewModel(key = "log$id", factory = WellLogViewModel.factory(repo, id))
+            val vm: WellLogViewModel = keptViewModel(entry, "log", "log$id", WellLogViewModel.factory(repo, id))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Well Log Viewer") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                     actions = {
+                        KeepBox("log")
                         TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petro") }
                         TextButton(onClick = { nav.navigate("xplot/$id") }) { Text("Xplots") }
                         TextButton(onClick = { nav.navigate("ef/$id") }) { Text("EF") }
@@ -121,41 +125,45 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
         }
         composable("petro/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
-            val vm: PetroViewModel = viewModel(key = "petro$id", factory = PetroViewModel.factory(repo, id))
+            val vm: PetroViewModel = keptViewModel(entry, "petro", "petro$id", PetroViewModel.factory(repo, id))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Petrophysical Analysis") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("petro") },
                 )
             }) { padding -> PetroScreen(vm, Modifier.padding(padding)) }
         }
         composable("xplot/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
-            val vm: CrossplotViewModel = viewModel(key = "xplot$id", factory = CrossplotViewModel.factory(repo, id))
+            val vm: CrossplotViewModel = keptViewModel(entry, "xplot", "xplot$id", CrossplotViewModel.factory(repo, id))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Crossplot Analysis") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("xplot") },
                 )
             }) { padding -> CrossplotScreen(vm, Modifier.padding(padding)) }
         }
         composable("ef/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
-            val vm: ElectrofaciesViewModel = viewModel(key = "ef$id", factory = ElectrofaciesViewModel.factory(repo, id))
+            val vm: ElectrofaciesViewModel = keptViewModel(entry, "ef", "ef$id", ElectrofaciesViewModel.factory(repo, id))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Electrofacies") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("ef") },
                 )
             }) { padding -> ElectrofaciesScreen(vm, Modifier.padding(padding)) }
         }
         composable("core/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
-            val vm: CoreViewModel = viewModel(key = "core$id", factory = CoreViewModel.factory(repo, id))
+            val vm: CoreViewModel = keptViewModel(entry, "core", "core$id", CoreViewModel.factory(repo, id))
             Scaffold(topBar = {
                 TopAppBar(
                     title = { Text("Core & Facies") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                    actions = { KeepBox("core") },
                 )
             }) { padding -> CoreScreen(vm, Modifier.padding(padding)) }
         }
