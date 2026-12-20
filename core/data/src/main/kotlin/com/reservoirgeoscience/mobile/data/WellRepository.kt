@@ -104,6 +104,11 @@ class WellRepository(private val db: GeoscienceDatabase) {
     }
 
     suspend fun clear() = dao.deleteAllWells()
+
+    /** Project-level setting (text, usually JSON), or null when never saved. */
+    suspend fun setting(key: String): String? = withContext(Dispatchers.IO) { dao.setting(key) }
+
+    suspend fun putSetting(key: String, value: String) = withContext(Dispatchers.IO) { dao.putSetting(ProjectSettingEntity(key, value)) }
 }
 
 /** Minimal JSON for the track layout, without an extra dependency. */

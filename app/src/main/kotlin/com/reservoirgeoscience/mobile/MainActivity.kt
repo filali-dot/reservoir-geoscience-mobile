@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
+import com.reservoirgeoscience.mobile.crossplot.CrossplotViewModel
 import com.reservoirgeoscience.mobile.petro.PetroScreen
 import com.reservoirgeoscience.mobile.petro.PetroViewModel
 import com.reservoirgeoscience.mobile.welllog.WellLogScreen
@@ -55,7 +57,10 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                 TopAppBar(
                     title = { Text("Well Log Viewer") },
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
-                    actions = { TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petrophysics") } },
+                    actions = {
+                        TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petro") }
+                        TextButton(onClick = { nav.navigate("xplot/$id") }) { Text("Crossplots") }
+                    },
                 )
             }) { padding -> WellLogScreen(vm, Modifier.padding(padding)) }
         }
@@ -68,6 +73,16 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                 )
             }) { padding -> PetroScreen(vm, Modifier.padding(padding)) }
+        }
+        composable("xplot/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("wellId") ?: 0L
+            val vm: CrossplotViewModel = viewModel(key = "xplot$id", factory = CrossplotViewModel.factory(repo, id))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Crossplot Analysis") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> CrossplotScreen(vm, Modifier.padding(padding)) }
         }
     }
 }
