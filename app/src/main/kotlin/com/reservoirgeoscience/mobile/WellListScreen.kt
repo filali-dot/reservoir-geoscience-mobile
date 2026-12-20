@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 /** Project screen: well list and imports from the Windows software. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit) {
+fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit, onMaps: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val wells by repo.observeWells().collectAsState(initial = emptyList())
@@ -78,7 +78,10 @@ fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelati
                 OutlinedButton(onClick = { pickLas.launch(arrayOf("*/*")) }, enabled = busy == null) { Text("Import LAS") }
             }
             if (wells.size >= 1) {
-                Button(onClick = onCorrelation, enabled = busy == null, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Well Correlation") }
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onCorrelation, enabled = busy == null) { Text("Well Correlation") }
+                    Button(onClick = onMaps, enabled = busy == null) { Text("Geological Maps") }
+                }
             }
             busy?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))

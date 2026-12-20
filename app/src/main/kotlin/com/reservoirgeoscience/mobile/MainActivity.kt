@@ -24,6 +24,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.reservoirgeoscience.mobile.correlation.CorrelationScreen
 import com.reservoirgeoscience.mobile.correlation.CorrelationViewModel
+import com.reservoirgeoscience.mobile.maps.MapsScreen
+import com.reservoirgeoscience.mobile.maps.MapsViewModel
 import com.reservoirgeoscience.mobile.corefacies.CoreScreen
 import com.reservoirgeoscience.mobile.corefacies.CoreViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
@@ -54,7 +56,16 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
     val nav = rememberNavController()
     NavHost(nav, startDestination = "wells") {
         composable("wells") {
-            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") })
+            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") }, onMaps = { nav.navigate("maps") })
+        }
+        composable("maps") {
+            val vm: MapsViewModel = viewModel(key = "maps", factory = MapsViewModel.factory(repo))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Geological Maps") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> MapsScreen(vm, Modifier.padding(padding)) }
         }
         composable("correlation") {
             val vm: CorrelationViewModel = viewModel(key = "correlation", factory = CorrelationViewModel.factory(repo))
