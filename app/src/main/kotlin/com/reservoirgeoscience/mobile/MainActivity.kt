@@ -25,6 +25,8 @@ import androidx.navigation.navArgument
 import com.reservoirgeoscience.mobile.corefacies.CoreScreen
 import com.reservoirgeoscience.mobile.corefacies.CoreViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
+import com.reservoirgeoscience.mobile.electrofacies.ElectrofaciesScreen
+import com.reservoirgeoscience.mobile.electrofacies.ElectrofaciesViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotViewModel
 import com.reservoirgeoscience.mobile.petro.PetroScreen
 import com.reservoirgeoscience.mobile.petro.PetroViewModel
@@ -61,7 +63,8 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                     actions = {
                         TextButton(onClick = { nav.navigate("petro/$id") }) { Text("Petro") }
-                        TextButton(onClick = { nav.navigate("xplot/$id") }) { Text("Crossplots") }
+                        TextButton(onClick = { nav.navigate("xplot/$id") }) { Text("Xplots") }
+                        TextButton(onClick = { nav.navigate("ef/$id") }) { Text("EF") }
                         TextButton(onClick = { nav.navigate("core/$id") }) { Text("Cores") }
                     },
                 )
@@ -86,6 +89,16 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
                     navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
                 )
             }) { padding -> CrossplotScreen(vm, Modifier.padding(padding)) }
+        }
+        composable("ef/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("wellId") ?: 0L
+            val vm: ElectrofaciesViewModel = viewModel(key = "ef$id", factory = ElectrofaciesViewModel.factory(repo, id))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Electrofacies") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> ElectrofaciesScreen(vm, Modifier.padding(padding)) }
         }
         composable("core/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L
