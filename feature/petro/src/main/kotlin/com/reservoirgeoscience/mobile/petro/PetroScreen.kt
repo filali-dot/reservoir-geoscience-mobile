@@ -60,6 +60,7 @@ import com.reservoirgeoscience.mobile.welllog.CurveStyle
 import com.reservoirgeoscience.mobile.welllog.DepthTrack
 import com.reservoirgeoscience.mobile.welllog.DepthWindow
 import com.reservoirgeoscience.mobile.welllog.LogTrack
+import com.reservoirgeoscience.mobile.welllog.TopsTrack
 import com.reservoirgeoscience.mobile.welllog.parseColor
 
 /** Petrophysical Analysis: parameters, computed tracks and net-pay summary by zone. */
@@ -182,6 +183,7 @@ private fun ResultsTab(state: PetroState, vm: PetroViewModel) {
             }
         ) {
             DepthTrack(w, Modifier.width(48.dp).fillMaxHeight())
+            if (state.tops.isNotEmpty()) TopsTrack(state.tops, w)
             Row(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) {
                 c["GR"]?.let { LogTrack("GAMMA RAY", listOf(CurveStyle(it, state.params.grClean - 20, state.params.grShale + 20, false, parseColor("#2e8b57", Color.Green))), state.tops, w, 120.dp) }
                 LogTrack("VSH", listOf(CurveStyle(c.getValue("VSH"), 0.0, 1.0, false, parseColor("#8d6e63", Color.Gray))), state.tops, w, 110.dp)

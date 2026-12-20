@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reservoirgeoscience.mobile.compute.Crossplot
 import com.reservoirgeoscience.mobile.compute.ElectrofaciesML
+import com.reservoirgeoscience.mobile.welllog.drawTops
 import com.reservoirgeoscience.mobile.welllog.parseColor
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -121,7 +122,7 @@ fun ElectrofaciesScreen(vm: ElectrofaciesViewModel, modifier: Modifier = Modifie
             r.dataset.notes.forEach { Hint(it) }
             ClassTable(r)
             OutlinedButton(onClick = { saveDialog = true }) { Text("Save as curve") }
-            ResultLog(r, state.display, Modifier.fillMaxWidth().height(640.dp))
+            ResultLog(r, state.display, state.tops, Modifier.fillMaxWidth().height(640.dp))
         }
     }
     if (saveDialog) {
@@ -189,7 +190,7 @@ private fun fmt(v: Double): String = when {
 
 /** Input curves (one track each, P1–P99 scale, log for resistivity) and the class track. */
 @Composable
-private fun ResultLog(r: ElectrofaciesML.Classification, curves: List<Curve>, modifier: Modifier) {
+private fun ResultLog(r: ElectrofaciesML.Classification, curves: List<Curve>, tops: List<com.reservoirgeoscience.mobile.model.Top>, modifier: Modifier) {
     val ds = r.dataset
     val axis = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier) {
@@ -246,6 +247,8 @@ private fun ResultLog(r: ElectrofaciesML.Classification, curves: List<Curve>, mo
             fill.color = parseColor(r.classes[r.labels[i]].color, Color.Gray).toArgb()
             c.drawRect(xc, ya, size.width, yb + 0.5f, fill)
         }
+        // well tops across all tracks, names in the first curve track
+        drawTops(c, tops, ::y, depthW, size.width, top, top + h, labels = true, labelX = depthW + 4f)
     }
 }
 

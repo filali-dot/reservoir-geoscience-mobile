@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 data class CoreState(
     val loading: Boolean = true,
     val wellName: String = "",
+    /** Well tops, drawn on the core log where they fall inside the core. */
+    val tops: List<com.reservoirgeoscience.mobile.model.Top> = emptyList(),
     val cores: List<CoreItem> = emptyList(),
     /** Open core, or null when the list of cores is shown. */
     val coreId: Long? = null,
@@ -36,8 +38,9 @@ class CoreViewModel(private val repo: WellRepository, private val wellId: Long) 
 
     init {
         viewModelScope.launch {
-            val name = repo.loadWell(wellId, emptyList())?.name ?: ""
-            _state.update { it.copy(loading = false, wellName = name, cores = store.cores(wellId)) }
+            val well = repo.loadWell(wellId, emptyList())
+            val name = well?.name ?: ""
+            _state.update { it.copy(loading = false, wellName = name, tops = well?.tops ?: emptyList(), cores = store.cores(wellId)) }
         }
     }
 
@@ -81,6 +84,16 @@ class CoreViewModel(private val repo: WellRepository, private val wellId: Long) 
     suspend fun exportText(): String {
         flushNow()
         return store.export(_state.value.coreId ?: error("No core open"))
+    }
+
+    /** JSON given to the Windows Core sheet engine (tops and gamma-ray of the well added). */
+    suspend fun sheetDocument(): String {
+        flushNow()
+        val id = _state.value.coreId ?: error("No core open")
+        val names = repo.curveHeaders(wellId).map { it.name }
+        val gr = listOf("GR", "CGR", "SGR").mapNotNull { n -> names.firstOrNull { it.equals(n, true) } }
+        val curves = if (gr.isEmpty()) emptyList() else repo.loadWell(wellId, gr)?.curves ?: emptyList()
+        return store.sheetDocument(id, _state.value.tops, curves)
     }
 
     fun select(i: Int) = _state.update { it.copy(selected = i) }

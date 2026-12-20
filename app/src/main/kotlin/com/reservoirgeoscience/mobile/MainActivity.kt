@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.reservoirgeoscience.mobile.correlation.CorrelationScreen
+import com.reservoirgeoscience.mobile.correlation.CorrelationViewModel
 import com.reservoirgeoscience.mobile.corefacies.CoreScreen
 import com.reservoirgeoscience.mobile.corefacies.CoreViewModel
 import com.reservoirgeoscience.mobile.crossplot.CrossplotScreen
@@ -52,7 +54,16 @@ private fun AppNavigation(repo: com.reservoirgeoscience.mobile.data.WellReposito
     val nav = rememberNavController()
     NavHost(nav, startDestination = "wells") {
         composable("wells") {
-            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") })
+            WellListScreen(repo, onOpenWell = { id -> nav.navigate("log/$id") }, onCorrelation = { nav.navigate("correlation") })
+        }
+        composable("correlation") {
+            val vm: CorrelationViewModel = viewModel(key = "correlation", factory = CorrelationViewModel.factory(repo))
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Well Correlation") },
+                    navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+                )
+            }) { padding -> CorrelationScreen(vm, Modifier.padding(padding)) }
         }
         composable("log/{wellId}", arguments = listOf(navArgument("wellId") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("wellId") ?: 0L

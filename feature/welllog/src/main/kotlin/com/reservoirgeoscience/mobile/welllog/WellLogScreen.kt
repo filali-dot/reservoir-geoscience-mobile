@@ -59,6 +59,7 @@ fun WellLogScreen(viewModel: WellLogViewModel, modifier: Modifier = Modifier) {
                         }
                 ) {
                     DepthTrack(window, Modifier.width(48.dp).fillMaxHeight())
+                    if (well.tops.isNotEmpty()) TopsTrack(well.tops, window)
                     Row(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) {
                         state.tracks.forEach { t ->
                             val styles = t.curves.mapNotNull { tc ->

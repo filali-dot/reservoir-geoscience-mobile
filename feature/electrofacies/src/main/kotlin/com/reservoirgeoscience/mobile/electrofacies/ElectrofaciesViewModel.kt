@@ -41,6 +41,7 @@ data class EfState(
     val discreteCurves: List<String> = emptyList(),
     val coreBeds: Int = 0,
     val zones: List<Zone> = emptyList(),
+    val tops: List<com.reservoirgeoscience.mobile.model.Top> = emptyList(),
     val settings: EfSettings = EfSettings(),
     val busy: String? = null,
     val result: ElectrofaciesML.Classification? = null,
@@ -81,7 +82,7 @@ class ElectrofaciesViewModel(private val repo: WellRepository, private val wellI
             }
             _state.update {
                 it.copy(
-                    loading = false, wellName = well?.name ?: "", curveNames = names, discreteCurves = discrete, coreBeds = beds.size, zones = zones,
+                    loading = false, wellName = well?.name ?: "", curveNames = names, discreteCurves = discrete, coreBeds = beds.size, zones = zones, tops = tops,
                     settings = it.settings.copy(
                         inputs = picked,
                         labels = if (beds.isEmpty() && discrete.isNotEmpty()) LabelSource.DiscreteCurve(discrete.first()) else LabelSource.CoreFacies,

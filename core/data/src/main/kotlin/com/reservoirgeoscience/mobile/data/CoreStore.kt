@@ -76,6 +76,40 @@ class CoreStore(private val db: GeoscienceDatabase, private val photoDir: File) 
         com.google.gson.GsonBuilder().disableHtmlEscaping().create().toJson(o)
     }
 
+    /**
+     * The core for the Windows Core sheet engine: the export JSON with the
+     * sheet layout forced, the well tops and, when the core has none, the well
+     * log curves (clipped to the core interval ±2 m) so that the gamma-ray
+     * column is drawn as in Windows.
+     */
+    suspend fun sheetDocument(coreId: Long, tops: List<com.reservoirgeoscience.mobile.model.Top>, curves: List<com.reservoirgeoscience.mobile.model.Curve>): String =
+        withContext(Dispatchers.IO) {
+            val o = com.google.gson.JsonParser.parseString(export(coreId)).asJsonObject
+            val meta = o.getAsJsonObject("meta") ?: JsonObject().also { o.add("meta", it) }
+            meta.addProperty("layout", "sheet")
+            val top = meta.get("top")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
+            val base = top + o.getAsJsonArray("beds").sumOf { b -> b.asJsonObject.get("t")?.asDouble ?: 0.0 } / 100
+            val hasTops = meta.get("tops")?.let { it.isJsonArray && it.asJsonArray.size() > 0 } == true
+            if (!hasTops && tops.isNotEmpty()) meta.add("tops", com.google.gson.JsonArray().apply {
+                tops.forEach { t -> add(JsonObject().apply { addProperty("n", t.name); addProperty("d", t.depth); t.color?.let { addProperty("c", it) } }) }
+            })
+            val hasCurves = meta.get("wcurves")?.let { it.isJsonArray && it.asJsonArray.size() > 0 } == true
+            if (!hasCurves && curves.isNotEmpty()) meta.add("wcurves", com.google.gson.JsonArray().apply {
+                for (c in curves) {
+                    val d = com.google.gson.JsonArray()
+                    val v = com.google.gson.JsonArray()
+                    for (i in 0 until c.size) {
+                        val z = c.depths[i]
+                        if (z < top - 2 || z > base + 2) continue
+                        d.add(z)
+                        if (c.values[i].isNaN()) v.add(com.google.gson.JsonNull.INSTANCE) else v.add(c.values[i])
+                    }
+                    if (d.size() > 1) add(JsonObject().apply { addProperty("n", c.name); addProperty("u", c.unit); add("d", d); add("v", v) })
+                }
+            })
+            com.google.gson.GsonBuilder().disableHtmlEscaping().serializeSpecialFloatingPointValues().create().toJson(o)
+        }
+
     /** Saves a JPEG and returns the reference to put in Bed.photo. */
     suspend fun savePhoto(jpeg: ByteArray): String = withContext(Dispatchers.IO) {
         photoDir.mkdirs()
