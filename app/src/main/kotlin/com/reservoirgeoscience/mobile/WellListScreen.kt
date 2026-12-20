@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
 /** Project screen: well list and imports from the Windows software. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit, onMaps: () -> Unit) {
+fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelation: () -> Unit, onMaps: () -> Unit, theme: String = "system", onTheme: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val wells by repo.observeWells().collectAsState(initial = emptyList())
@@ -69,7 +70,26 @@ fun WellListScreen(repo: WellRepository, onOpenWell: (Long) -> Unit, onCorrelati
     val pickJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { import(it, las = false) }
     val pickLas = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { import(it, las = true) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Reservoir Geoscience Mobile") }) }) { padding ->
+    var themeMenu by remember { mutableStateOf(false) }
+    val themes = listOf("system" to "Same as the phone", "light" to "Light", "dark" to "Dark")
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Reservoir Geoscience Mobile") },
+            actions = {
+                androidx.compose.foundation.layout.Box {
+                    TextButton(onClick = { themeMenu = true }) { Text("Display: " + (if (theme == "system") "Auto" else themes.first { it.first == theme }.second)) }
+                    androidx.compose.material3.DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                        themes.forEach { (k, l) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text((if (k == theme) "✓ " else "") + l) },
+                                onClick = { themeMenu = false; onTheme(k) },
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { pickJson.launch(arrayOf("application/json", "text/plain", "*/*")) }, enabled = busy == null) {
